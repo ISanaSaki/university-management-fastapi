@@ -1,5 +1,6 @@
 from typing import Annotated, List, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 from pydantic import validator, ValidationError
 import re
@@ -403,3 +404,6 @@ def delete_course(cid: str, session: SessionDep):
     session.delete(course)
     session.commit()
     return {"ok": True}
+
+# Keep this last so the API routes above take precedence over the SPA fallback.
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
