@@ -97,15 +97,17 @@ function makeRuntime(fetchOverride = null, port = '8080') {
     const parsed = new URL(url, 'http://localhost');
     const method = options.method || 'GET';
     requests.push({ path: `${parsed.pathname}${parsed.search}`, method, body: options.body ? JSON.parse(options.body) : undefined });
-    const type = parsed.pathname.split('/')[1];
-    const id = parsed.pathname.split('/')[2];
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const type = parts[0] === 'api' ? parts[1] : parts[0];
+    const id = parts[0] === 'api' ? parts[2] : parts[1];
     let payload;
     if (method === 'GET' && !id) payload = records[type] || [];
     else if (method === 'GET') payload = (records[type] || []).find(item => String(item.cid || item.stid || item.lid) === id);
     else if (method === 'POST') { payload = JSON.parse(options.body); records[type].push(payload); }
     else if (method === 'PUT') { payload = JSON.parse(options.body); }
     else if (method === 'DELETE') payload = { ok: true };
-    return { ok: true, status: 200, json: async () => payload };
+    const total = (records[type] || []).length;
+    return { ok: true, status: 200, headers: { get: name => name.toLowerCase() === 'x-total-count' ? String(total) : null }, json: async () => payload };
   }
   const context = {
     document,
@@ -121,7 +123,7 @@ function makeRuntime(fetchOverride = null, port = '8080') {
     setTimeout() { return 0; },
     clearTimeout,
   };
-  vm.runInNewContext(`${appSource}\nglobalThis.__appTest = { state, loadAll, setView, renderList, fillRows, refreshList, openForm, api, toggleSidebar };`, context, { filename: 'app.js' });
+  vm.runInNewContext(`${appSource}\nglobalThis.__appTest = { state, loadAll, setView, renderList, fillRows, refreshList, openForm, api, toggleSidebar, goToPage };`, context, { filename: 'app.js' });
   return { app: context.__appTest, document, requests, records, context };
 }
 
@@ -129,7 +131,7 @@ test('all three resource lists render several mocked records', async () => {
   const { app, document, requests } = makeRuntime();
   await app.loadAll();
   for (const resource of ['students', 'professors', 'courses']) {
-    assert.ok(requests.some(r => r.path === `/${resource}/?limit=100` && r.method === 'GET'));
+    assert.ok(requests.some(r => r.path === `/api/${resource}/?offset=0&limit=100` && r.method === 'GET'));
     app.setView(resource);
     await app.refreshList(resource);
     const body = document.querySelector('#listRows').innerHTML;
@@ -206,7 +208,7 @@ test('course form submits a valid payload to POST /courses/', async () => {
   const form = document.querySelector('#recordForm');
   form.values = { cid: '12003', Cname: 'آمار', department: 'علوم پایه', credit: '۳' };
   await form.events.submit({ preventDefault() {}, currentTarget: form });
-  const post = requests.find(r => r.path === '/courses/' && r.method === 'POST');
+  const post = requests.find(r => r.path === '/api/courses/' && r.method === 'POST');
   assert.ok(post);
   assert.equal(post.body.cid, '12003');
   assert.equal(post.body.credit, 3);
@@ -223,7 +225,7 @@ test('student form submits a valid payload to POST /students/', async () => {
     address: 'تهران', department: 'علوم پایه', major: 'ریاضی',
   };
   await form.events.submit({ preventDefault() {}, currentTarget: form });
-  const post = requests.find(r => r.path === '/students/' && r.method === 'POST');
+  const post = requests.find(r => r.path === '/api/students/' && r.method === 'POST');
   assert.ok(post);
   assert.equal(post.body.stid, '40311415010');
   assert.equal(post.body.department, 'علوم پایه');
@@ -239,7 +241,7 @@ test('professor form submits a valid payload to POST /professors/', async () => 
     address: 'تهران', department: 'فنی مهندسی', major: 'مهندسی برق',
   };
   await form.events.submit({ preventDefault() {}, currentTarget: form });
-  const post = requests.find(r => r.path === '/professors/' && r.method === 'POST');
+  const post = requests.find(r => r.path === '/api/professors/' && r.method === 'POST');
   assert.ok(post);
   assert.equal(post.body.lid, '123459');
   assert.equal(post.body.major, 'مهندسی برق');
@@ -261,8 +263,32 @@ test('record lookup, update, and delete use detail endpoints for every resource'
     await app.api(`${resource}/${id}`);
     await app.api(`${resource}/${id}`, { method: 'PUT', body: JSON.stringify({ id }) });
     await app.api(`${resource}/${id}`, { method: 'DELETE' });
-    assert.ok(requests.some(r => r.path === `/${resource}/${id}` && r.method === 'GET'));
-    assert.ok(requests.some(r => r.path === `/${resource}/${id}` && r.method === 'PUT'));
-    assert.ok(requests.some(r => r.path === `/${resource}/${id}` && r.method === 'DELETE'));
+    assert.ok(requests.some(r => r.path === `/api/${resource}/${id}` && r.method === 'GET'));
+    assert.ok(requests.some(r => r.path === `/api/${resource}/${id}` && r.method === 'PUT'));
+    assert.ok(requests.some(r => r.path === `/api/${resource}/${id}` && r.method === 'DELETE'));
   }
+});
+
+
+test('API requests use the same origin through /api on arbitrary local ports', async () => {
+  const { app, requests } = makeRuntime(null, '5173');
+  await app.api('courses/?offset=0&limit=100');
+  assert.ok(requests.some(r => r.path === '/api/courses/?offset=0&limit=100'));
+});
+
+test('editing a course selects its numeric credit value with a Persian label', () => {
+  const { app, document } = makeRuntime();
+  app.openForm('course', { cid: '12001', Cname: '\u0631\u06cc\u0627\u0636\u06cc', department: '\u0639\u0644\u0648\u0645 \u067e\u0627\u06cc\u0647', credit: 3 });
+  assert.match(document.querySelector('#formFields').innerHTML, /<option value="3" selected>\u06f3/);
+});
+
+test('list pagination requests the next page and displays the server total', async () => {
+  const { app, document, requests } = makeRuntime();
+  await app.loadAll();
+  app.setView('courses');
+  await app.refreshList('courses');
+  app.state.totals.courses = 101;
+  await app.goToPage(1);
+  assert.ok(requests.some(r => r.path === '/api/courses/?offset=100&limit=100'));
+  assert.match(document.querySelector('#resultCount').textContent, /\u0627\u0632 \u06f4/);
 });

@@ -1,10 +1,42 @@
 from typing import Annotated, List, Optional
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Field, Session, SQLModel, create_engine, select
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.engine import URL
 from pydantic import validator, ValidationError
+import os
 import re
-from datetime import datetime
+from datetime import date
+
+
+def jalali_year_for(gregorian_date: date) -> int:
+    gy, gm, gd = gregorian_date.year, gregorian_date.month, gregorian_date.day
+    month_offsets = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    if gy > 1600:
+        jy = 979
+        gy -= 1600
+    else:
+        jy = 0
+        gy -= 621
+    gy2 = gy + 1 if gm > 2 else gy
+    days = (
+        365 * gy
+        + (gy2 + 3) // 4
+        - (gy2 + 99) // 100
+        + (gy2 + 399) // 400
+        - 80
+        + gd
+        + month_offsets[gm - 1]
+    )
+    jy += 33 * (days // 12053)
+    days %= 12053
+    jy += 4 * (days // 1461)
+    days %= 1461
+    if days > 365:
+        jy += (days - 1) // 365
+    return jy
 
 class Person(SQLModel):
     fname: str = Field(max_length=10)
@@ -26,13 +58,13 @@ class Person(SQLModel):
 
     @validator("fname", pre=True)
     def validate_fname(cls, v):
-        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\s]+$', v) or len(v) > 10:
+        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\u200c\s]+$', v) or len(v) > 10:
             raise ValueError("نام باید فقط حاوی کاراکترهای فارسی باشد و حداکثر ۱۰ کاراکتر داشته باشد")
         return v
 
     @validator("lname", pre=True)
     def validate_lname(cls, v):
-        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\s]+$', v) or len(v) > 10:
+        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\u200c\s]+$', v) or len(v) > 10:
             raise ValueError("نام خانوادگی باید فقط حاوی کاراکترهای فارسی باشد و حداکثر ۱۰ کاراکتر داشته باشد")
         return v
 
@@ -98,7 +130,7 @@ class Person(SQLModel):
         return v
 
     @validator("major", pre=True)
-    def validate_major(cls, v):
+    def validate_major(cls, v, values):
         majors = {
             "فنی مهندسی": [
                 "مهندسی کامپیوتر", "مهندسی برق", "مهندسی مکانیک", "مهندسی عمران",
@@ -117,10 +149,10 @@ class Person(SQLModel):
         }
         if not isinstance(v, str):
             raise ValueError("رشته تحصیلی باید رشته باشد")
-        for dept, major_list in majors.items():
-            if v in major_list:
-                return v
-        raise ValueError("رشته تحصیلی باید یکی از رشته‌های مرتبط با دانشکده باشد")
+        department = values.get("department")
+        if department in majors and v in majors[department]:
+            return v
+        raise ValueError("\u0631\u0634\u062a\u0647 \u062a\u062d\u0635\u06cc\u0644\u06cc \u0628\u0627\u06cc\u062f \u0628\u0627 \u062f\u0627\u0646\u0634\u06a9\u062f\u0647\u0654 \u0627\u0646\u062a\u062e\u0627\u0628\u200c\u0634\u062f\u0647 \u0645\u0631\u062a\u0628\u0637 \u0628\u0627\u0634\u062f")
 
 class Course(SQLModel, table=True):
     cid: str = Field(primary_key=True, max_length=5, min_length=5)
@@ -141,7 +173,7 @@ class Course(SQLModel, table=True):
 
     @validator("Cname", pre=True)
     def validate_Cname(cls, v):
-        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\s]+$', v) or len(v) > 25:
+        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\u200c\s]+$', v) or len(v) > 25:
             raise ValueError("نام درس باید فقط حاوی کاراکترهای فارسی باشد و حداکثر ۲۵ کاراکتر داشته باشد")
         return v
 
@@ -180,7 +212,7 @@ class Student(Person, table=True):
     stid: str = Field(primary_key=True)
     father: str
     ids_number: str = Field(max_length=6, min_length=6)
-    ids_letter: str = Field(max_length=1)
+    ids_letter: str = Field(max_length=3)
     ids_code: str = Field(max_length=2, min_length=2)
     married: str
     scourse_ids: Optional[str] = None
@@ -193,8 +225,9 @@ class Student(Person, table=True):
         year_part = v[:3]
         fixed_part = v[3:9]
         unique_part = v[9:]
-        if not (385 <= int(year_part) <= 403):
-            raise ValueError("سال ورود باید بین *385* تا *403* باشد (بدون احتساب 1000، مثلاً 403 برای سال 1403)")
+        latest_entry_year = jalali_year_for(date.today()) % 1000
+        if not (385 <= int(year_part) <= latest_entry_year):
+            raise ValueError(f"\u0633\u0627\u0644 \u0648\u0631\u0648\u062f \u0628\u0627\u06cc\u062f \u0628\u06cc\u0646 385 \u062a\u0627 {latest_entry_year} \u0628\u0627\u0634\u062f")
         if fixed_part != "114150":
             raise ValueError("بخش میانی شماره دانشجویی باید *114150* باشد")
         if len(unique_part) != 2:
@@ -203,7 +236,7 @@ class Student(Person, table=True):
 
     @validator("father", pre=True)
     def validate_father(cls, v):
-        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\s]+$', v) or len(v) > 10:
+        if not isinstance(v, str) or not re.match(r'^[\u0600-\u06FF\u200c\s]+$', v) or len(v) > 10:
             raise ValueError("نام پدر باید فقط حاوی کاراکترهای فارسی و فاصله باشد و حداکثر ۱۰ کاراکتر داشته باشد")
         return v
 
@@ -248,8 +281,8 @@ class Student(Person, table=True):
             raise ValueError("کد اساتید باید رشته باشد")
         return v
 
-sqlite_file_name = "database.db"
-sqlite_url = f"sqlite:///{sqlite_file_name}"
+sqlite_file_name = os.getenv("DATABASE_PATH", "database.db")
+sqlite_url = URL.create("sqlite", database=sqlite_file_name)
 
 connect_args = {"check_same_thread": False}
 engine = create_engine(sqlite_url, connect_args=connect_args)
@@ -269,21 +302,40 @@ app = FastAPI(title="PassLine")
 def on_startup():
     create_db_and_tables()
 
+
+@app.middleware("http")
+async def local_api_prefix(request, call_next):
+    path = request.scope["path"]
+    if path == "/api" or path.startswith("/api/"):
+        request.scope["path"] = path[4:] or "/"
+    return await call_next(request)
+
+
+def commit_new_record(session: Session, record: SQLModel):
+    session.add(record)
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="\u0631\u06a9\u0648\u0631\u062f\u06cc \u0628\u0627 \u0627\u06cc\u0646 \u0634\u0646\u0627\u0633\u0647 \u0627\u0632 \u0642\u0628\u0644 \u062b\u0628\u062a \u0634\u062f\u0647 \u0627\u0633\u062a") from error
+    session.refresh(record)
+    return record
+
 @app.post("/students/")
 def create_student(student: Student, session: SessionDep) -> Student:
-    session.add(student)
-    session.commit()
-    session.refresh(student)
-    return student
+    return commit_new_record(session, student)
 
 @app.get("/students/")
 def read_students(
     session: SessionDep,
+    response: Response,
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[Student]:
-    students = session.exec(select(Student).offset(offset).limit(limit)).all()
-    return students
+    total = session.exec(select(func.count()).select_from(Student)).one()
+    response.headers["X-Total-Count"] = str(total)
+    records = session.exec(select(Student).offset(offset).limit(limit)).all()
+    return records
 
 @app.get("/students/{stid}")
 def read_student(stid: str, session: SessionDep) -> Student:
@@ -294,6 +346,9 @@ def read_student(stid: str, session: SessionDep) -> Student:
 
 @app.put("/students/{stid}")
 def update_student(stid: str, student: Student, session: SessionDep) -> Student:
+    if student.stid != stid:
+        raise HTTPException(status_code=422, detail="\u0634\u0646\u0627\u0633\u0647\u0654 \u0628\u062f\u0646\u0647 \u0628\u0627\u06cc\u062f \u0628\u0627 \u0634\u0646\u0627\u0633\u0647\u0654 \u0645\u0633\u06cc\u0631 \u06cc\u06a9\u0633\u0627\u0646 \u0628\u0627\u0634\u062f")
+
     db_student = session.get(Student, stid)
     if not db_student:
         raise HTTPException(status_code=404, detail="دانشجو یافت نشد")
@@ -317,19 +372,19 @@ def delete_student(stid: str, session: SessionDep):
 
 @app.post("/professors/")
 def create_professor(professor: Professor, session: SessionDep) -> Professor:
-    session.add(professor)
-    session.commit()
-    session.refresh(professor)
-    return professor
+    return commit_new_record(session, professor)
 
 @app.get("/professors/")
 def read_professors(
     session: SessionDep,
+    response: Response,
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[Professor]:
-    professors = session.exec(select(Professor).offset(offset).limit(limit)).all()
-    return professors
+    total = session.exec(select(func.count()).select_from(Professor)).one()
+    response.headers["X-Total-Count"] = str(total)
+    records = session.exec(select(Professor).offset(offset).limit(limit)).all()
+    return records
 
 @app.get("/professors/{lid}")
 def read_professor(lid: str, session: SessionDep) -> Professor:
@@ -340,6 +395,9 @@ def read_professor(lid: str, session: SessionDep) -> Professor:
 
 @app.put("/professors/{lid}")
 def update_professor(lid: str, professor: Professor, session: SessionDep) -> Professor:
+    if professor.lid != lid:
+        raise HTTPException(status_code=422, detail="\u0634\u0646\u0627\u0633\u0647\u0654 \u0628\u062f\u0646\u0647 \u0628\u0627\u06cc\u062f \u0628\u0627 \u0634\u0646\u0627\u0633\u0647\u0654 \u0645\u0633\u06cc\u0631 \u06cc\u06a9\u0633\u0627\u0646 \u0628\u0627\u0634\u062f")
+
     db_professor = session.get(Professor, lid)
     if not db_professor:
         raise HTTPException(status_code=404, detail="متاسفانه اسنادی یا این مشخصات یافت نسد")
@@ -362,19 +420,19 @@ def delete_professor(lid: str, session: SessionDep):
 
 @app.post("/courses/")
 def create_course(course: Course, session: SessionDep) -> Course:
-    session.add(course)
-    session.commit()
-    session.refresh(course)
-    return course
+    return commit_new_record(session, course)
 
 @app.get("/courses/")
 def read_courses(
     session: SessionDep,
+    response: Response,
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[Course]:
-    courses = session.exec(select(Course).offset(offset).limit(limit)).all()
-    return courses
+    total = session.exec(select(func.count()).select_from(Course)).one()
+    response.headers["X-Total-Count"] = str(total)
+    records = session.exec(select(Course).offset(offset).limit(limit)).all()
+    return records
 
 @app.get("/courses/{cid}")
 def read_course(cid: str, session: SessionDep) -> Course:
@@ -385,6 +443,9 @@ def read_course(cid: str, session: SessionDep) -> Course:
 
 @app.put("/courses/{cid}")
 def update_course(cid: str, course: Course, session: SessionDep) -> Course:
+    if course.cid != cid:
+        raise HTTPException(status_code=422, detail="\u0634\u0646\u0627\u0633\u0647\u0654 \u0628\u062f\u0646\u0647 \u0628\u0627\u06cc\u062f \u0628\u0627 \u0634\u0646\u0627\u0633\u0647\u0654 \u0645\u0633\u06cc\u0631 \u06cc\u06a9\u0633\u0627\u0646 \u0628\u0627\u0634\u062f")
+
     db_course = session.get(Course, cid)
     if not db_course:
         raise HTTPException(status_code=404, detail="درس یافت نشد")

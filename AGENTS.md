@@ -14,6 +14,7 @@ For local development, create and activate a Python virtual environment, install
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn main:app --reload --host 127.0.0.1 --port 8080
 ```
 
@@ -25,9 +26,10 @@ docker compose up --build
 
 ## Test
 
-Run the frontend tests with:
+Run the backend and frontend tests with:
 
 ```powershell
+python -m pytest -p no:cacheprovider
 node --test frontend/app.test.js
 ```
 

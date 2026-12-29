@@ -2,6 +2,10 @@ services:
   backend:
     build: .
     image: backend
+    environment:
+      DATABASE_PATH: /data/database.db
+    volumes:
+      - passline-data:/data
     expose:
       - "8080" 
     networks:
@@ -23,6 +27,9 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro 
     restart: always
+
+volumes:
+  passline-data:
 
 networks:
   app-network:
