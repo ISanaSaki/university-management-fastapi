@@ -263,7 +263,7 @@ def get_session():
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
-app = FastAPI()
+app = FastAPI(title="PassLine")
 
 @app.on_event("startup")
 def on_startup():

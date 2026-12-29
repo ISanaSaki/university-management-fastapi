@@ -1,11 +1,11 @@
-# University Management System
+# پاس‌لاین | PassLine
 
 A Persian, right-to-left web interface for managing students, professors, and courses, backed by a FastAPI API and SQLite database.
 
 ## Dashboard Preview
 
 <p align="center">
-  <img src="./docs/screenshots/dashboard.png" alt="University Management System dashboard" width="100%">
+  <img src="./docs/screenshots/dashboard.png" alt="PassLine dashboard" width="100%">
 </p>
 
 ## Features

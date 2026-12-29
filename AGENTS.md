@@ -1,0 +1,39 @@
+# PassLine Project Guide
+
+## Stack
+
+- Backend: FastAPI, SQLModel, and SQLite
+- Frontend: vanilla HTML, CSS, and JavaScript with Persian RTL layout
+- Deployment: Docker Compose and Nginx
+
+## Run
+
+For local development, create and activate a Python virtual environment, install dependencies, and start the API:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn main:app --reload --host 127.0.0.1 --port 8080
+```
+
+For Docker Compose:
+
+```powershell
+docker compose up --build
+```
+
+## Test
+
+Run the frontend tests with:
+
+```powershell
+node --test frontend/app.test.js
+```
+
+## Project Rules
+
+- All user-facing text must be Persian and RTL. Code, comments, and commit messages must be English.
+- Never delete or rewrite `database.db` without a backup and explicit approval.
+- Do not add a framework or build step without asking first.
+- After each task, run the app and the tests, then report what was verified and what could not be verified.
