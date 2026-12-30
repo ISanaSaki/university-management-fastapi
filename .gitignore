@@ -38,3 +38,5 @@ env/
 # =========================
 .DS_Store
 Thumbs.db
+# Local database backups
+*.db.backup-*

@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,12 +6,12 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 import main
+from app.db import get_session
 
 
 @pytest.fixture
 
 def client(monkeypatch):
-    monkeypatch.setattr(main, "create_db_and_tables", lambda: None)
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -23,7 +23,7 @@ def client(monkeypatch):
         with Session(engine) as session:
             yield session
 
-    main.app.dependency_overrides[main.get_session] = get_test_session
+    main.app.dependency_overrides[get_session] = get_test_session
     with TestClient(main.app) as test_client:
         yield test_client
     main.app.dependency_overrides.clear()

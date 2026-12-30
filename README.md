@@ -33,6 +33,8 @@ From the project root, create a virtual environment and install the dependencies
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
+alembic upgrade head
 uvicorn main:app --reload --host 127.0.0.1 --port 8080
 ```
 
@@ -42,14 +44,16 @@ Open these URLs:
 - Interactive API documentation: <http://localhost:8080/docs>
 - ReDoc API documentation: <http://localhost:8080/redoc>
 
-The application uses `database.db` as its SQLite database.
+The application uses `DATABASE_PATH` for SQLite and defaults to `database.db`. Run `alembic upgrade head` before the first local startup. For a fresh Docker volume, run the migration command shown above before starting the services.
 
 ## Run with Docker
 
 With Docker Desktop and Docker Compose running, execute this from the project root:
 
 ```bash
-docker compose up --build
+docker compose build
+docker compose run --rm backend alembic upgrade head
+docker compose up
 ```
 
 Nginx serves the web interface on port 80 and forwards `/api/` requests to FastAPI. To follow the service logs:
@@ -66,7 +70,7 @@ docker compose logs -f
 | Professors | `/professors/` | List, retrieve by ID, create, update, and delete |
 | Courses | `/courses/` | List, retrieve by ID, create, update, and delete |
 
-List routes support pagination through the `offset` and `limit` query parameters.
+List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, and dashboard summaries.
 
 ## Project Structure
 

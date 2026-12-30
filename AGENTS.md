@@ -15,14 +15,19 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
+alembic upgrade head
 uvicorn main:app --reload --host 127.0.0.1 --port 8080
 ```
 
-For Docker Compose:
+For Docker Compose, build, migrate the mounted database, then start the services:
 
 ```powershell
-docker compose up --build
+docker compose build
+docker compose run --rm backend alembic upgrade head
+docker compose up
 ```
+
+To populate a development database with fake Persian records, run `python scripts/seed.py` after migrating. All national identifiers in the seed are zeroed test values.
 
 ## Test
 
