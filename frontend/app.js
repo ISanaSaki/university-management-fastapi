@@ -1,69 +1,443 @@
-const API_BASE = '/api';
-const DEPARTMENTS = ['فنی مهندسی', 'علوم پایه', 'اقتصاد'];
-const CITIES = ['تهران','مشهد','اصفهان','کرج','شیراز','تبریز','قم','اهواز','کرمانشاه','ارومیه','رشت','زاهدان','همدان','کرمان','یزد','اردبیل','بندرعباس','اراک','اسلامشهر','زنجان','سنندج','قزوین','خرم‌آباد','گرگان','ساری','بجنورد','بوشهر','بیرجند','ایلام','شهرکرد','یاسوج'];
-const MAJORS = {
-  'فنی مهندسی':['مهندسی کامپیوتر','مهندسی برق','مهندسی مکانیک','مهندسی عمران','مهندسی صنایع','مهندسی شیمی','مهندسی مواد','مهندسی هوافضا','مهندسی نفت','مهندسی معماری'],
-  'علوم پایه':['ریاضی','فیزیک','شیمی','زیست‌شناسی','زمین‌شناسی','آمار','علوم کامپیوتر','بیوشیمی','میکروبیولوژی','ژنتیک'],
-  'اقتصاد':['اقتصاد','مدیریت بازرگانی','حسابداری','مدیریت مالی','مدیریت صنعتی','اقتصاد کشاورزی','اقتصاد بین‌الملل','بانکداری','بیمه','مدیریت دولتی']
-};
-const TYPES = {
-  student:{label:'دانشجو',plural:'دانشجویان',endpoint:'students',key:'stid',fields:[
-    ['stid','شماره دانشجویی','text','11 رقم؛ نمونه 40311415001','digits 11'],['id','کد ملی','text','۱۰ رقم','digits 10'],['fname','نام','text','نام فارسی، حداکثر ۱۰ حرف','persian 10'],['lname','نام خانوادگی','text','حداکثر ۱۰ حرف','persian 10'],['father','نام پدر','text','حداکثر ۱۰ حرف','persian 10'],['born_city','محل تولد','select',CITIES],['birth','تاریخ تولد شمسی','text','مثال: ۱۳۷۸/۰۵/۱۲','jalali'],['ids_number','سریال شناسنامه','text','۶ رقم','digits 6'],['ids_letter','حرف سریال شناسنامه','select','الف ب پ ت ث ج چ ح خ د ذ ر ز ژ س ش ص ض ط ظ ع غ ف ق ک گ ل م ن و ه ی'],['ids_code','کد سریال شناسنامه','text','۲ رقم','digits 2'],['married','وضعیت تأهل','select',['مجرد','متاهل']],['hphone','تلفن ثابت','tel','مثال: 02112345678','landline'],['cphone','تلفن همراه','tel','مثال: 09123456789','mobile'],['postal_code','کد پستی','text','۱۰ رقم','digits 10'],['address','نشانی','text','نشانی محل سکونت'],['department','دانشکده','select',DEPARTMENTS],['major','رشته تحصیلی','select',[]],['scourse_ids','کد درس‌ها (اختیاری)','text','در صورت نیاز؛ جداشده با ویرگول','optional'],['lids','کد استادان (اختیاری)','text','در صورت نیاز؛ جداشده با ویرگول','optional']
-  ]},
-  professor:{label:'استاد',plural:'استادان',endpoint:'professors',key:'lid',fields:[
-    ['lid','کد استاد','text','۶ رقم','digits 6'],['id','کد ملی','text','۱۰ رقم','digits 10'],['fname','نام','text','نام فارسی، حداکثر ۱۰ حرف','persian 10'],['lname','نام خانوادگی','text','حداکثر ۱۰ حرف','persian 10'],['born_city','محل تولد','select',CITIES],['birth','تاریخ تولد شمسی','text','مثال: ۱۳۶۰/۰۱/۰۱','jalali'],['hphone','تلفن ثابت','tel','مثال: 02112345678','landline'],['cphone','تلفن همراه','tel','مثال: 09123456789','mobile'],['postal_code','کد پستی','text','۱۰ رقم','digits 10'],['address','نشانی','text','نشانی محل سکونت'],['department','دانشکده','select',DEPARTMENTS],['major','رشته تحصیلی','select',[]],['lcourse_ids','کد درس‌ها (اختیاری)','text','در صورت نیاز؛ جداشده با ویرگول','optional']
-  ]},
-  course:{label:'درس',plural:'درس‌ها',endpoint:'courses',key:'cid',fields:[
-    ['cid','کد درس','text','۵ رقم','digits 5'],['Cname','نام درس','text','نام فارسی، حداکثر ۲۵ حرف','persian 25'],['department','دانشکده','select',DEPARTMENTS],['credit','تعداد واحد','select',[1,2,3,4]]
-  ]}
-};
-const state={data:{students:[],professors:[],courses:[]},totals:{students:0,professors:0,courses:0},offsets:{students:0,professors:0,courses:0},view:'dashboard',editing:null,editingType:null,deleteTarget:null,query:'',department:'all'};
-const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
-const faNum=n=>new Intl.NumberFormat('fa-IR').format(Number(n)||0);
-const display=v=>v==null||v===''?'—':String(v);
-const nameOf=o=>[o.fname,o.lname].filter(Boolean).join(' ')||'بدون نام';
-async function api(path,options={}){
-  const res=await fetch(`${API_BASE}/${path.replace(/^\//,'')}`,{headers:{'Content-Type':'application/json',...(options.headers||{})},...options});
-  if(!res.ok){let msg=`خطا در ارتباط با سرور (${res.status})`;try{const data=await res.json();msg=Array.isArray(data.detail)?data.detail.map(x=>`${x.loc?.slice(-1)[0]||''}: ${x.msg}`).join('، '):data.detail||msg;}catch{}throw new Error(msg)}
-  if(res.status===204)return null;
-  const total=res.headers?.get?.('X-Total-Count');
-  const resource=path.replace(/^\//,'').split('/')[0];
-  if(total!==null&&total!==undefined&&Object.hasOwn(state.totals,resource))state.totals[resource]=Number(total);
-  return res.json();
+import {
+  deleteRecord, getCourseMap, getCurrentUser, getDashboardSummary, getOfferings,
+  getStudentSchedule, getTerms, listRecords, readRecord, saveRecord,
+} from './api.js';
+import { displayName, icon, toast } from './components.js';
+import {
+  captureFormStep, createForm, fieldDefinitions, isStudentWizard, maskJalaliInput,
+  renderFormFields, renderWizardProgress, serializeForm, setFieldError,
+  updateMajorOptions, validateCurrentStep, validateField,
+} from './forms.js';
+import { readLocation, ROUTES, writeLocation } from './router.js';
+import { createStore } from './state.js';
+import { renderDashboard } from './views/dashboard.js';
+import { renderPath, renderSchedule } from './views/path.js';
+import { getRecordConfig, renderRecords } from './views/records.js';
+
+const store = createStore(readLocation());
+const pending = new Map();
+let formState = null;
+let deleteTarget = null;
+let searchTimer = null;
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const resourceFor = type => type === 'student' ? 'students' : type === 'professor' ? 'professors' : 'courses';
+
+function renderCurrent() {
+  const state = store.get();
+  const route = ROUTES[state.view] || ROUTES.dashboard;
+  $('#breadcrumbCurrent').textContent = route.title;
+  $$('.view').forEach(section => section.classList.toggle('active', section.id === `${state.view}View`));
+  $$('[data-view]').forEach(link => {
+    const active = link.dataset.view === state.view;
+    link.classList.toggle('active', active);
+    if (link.matches('a')) link.setAttribute('aria-current', active ? 'page' : 'false');
+  });
+  const root = $(`#${state.view}View`);
+  if (!root) return;
+  if (state.view === 'dashboard') root.innerHTML = renderDashboard(state);
+  else if (state.view === 'path') root.innerHTML = renderPath({ items: state.path, loading: state.loading, error: state.error });
+  else if (state.view === 'schedule') root.innerHTML = renderSchedule({ days: state.schedule, loading: state.loading, error: state.error });
+  else root.innerHTML = renderRecords({ type: state.view, state });
 }
-async function loadAll(){
-  const keys=['students','professors','courses'];
-  const results=await Promise.allSettled(keys.map(k=>api(`${TYPES[k.slice(0,-1)]?.endpoint||k}/?offset=0&limit=100`)));
-  results.forEach((r,i)=>{if(r.status==='fulfilled')state.data[keys[i]]=r.value;else state.data[keys[i]]=[]});
-  const failed=results.filter(r=>r.status==='rejected');
-  renderAll();
-  if(failed.length)toast('ارتباط با API برقرار نشد. نشانی سرور و وضعیت بک‌اند را بررسی کنید.','error');
+
+function persistRoute() { writeLocation(store.get()); }
+
+function showView(view, options = {}) {
+  if (!Object.hasOwn(ROUTES, view)) return;
+  const sameView = store.get().view === view;
+  store.set({ view, page: sameView ? store.get().page : 0, search: sameView ? store.get().search : '', department: sameView ? store.get().department : '', major: sameView ? store.get().major : '' });
+  renderCurrent();
+  persistRoute();
+  $('#sidebar').classList.remove('open');
+  $('#menuButton').setAttribute('aria-expanded', 'false');
+  if (view === 'dashboard') loadDashboard();
+  else if (view === 'path') loadPath();
+  else if (view === 'schedule') loadSchedule();
+  else if (['students','professors','courses'].includes(view)) loadList();
+  if (!options.keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function renderAll(){renderCounts();renderDashboard();if(state.view!=='dashboard')renderList(state.view)}
-function renderCounts(){for(const k of ['students','professors','courses']){const count=state.totals[k];const short=k.slice(0,-1);const el=$(`#${short}Total`),nav=$(`#${short}NavCount`);if(el)el.textContent=faNum(count);if(nav)nav.textContent=faNum(count)}}
-function renderDashboard(){
-  const list=$('#recentStudents');const recent=state.data.students.slice(-5).reverse();
-  list.innerHTML=recent.length?recent.map(s=>`<div class="recent-item"><span class="person-avatar">${esc((s.fname||'د')[0])}</span><span class="person-info"><strong>${esc(nameOf(s))}</strong><small>${esc(s.major||s.department||'دانشجو')}</small></span><span class="recent-id">${esc(s.stid)}</span></div>`).join(''):'<div class="empty-state">هنوز پرونده‌ای ثبت نشده است.</div>';
-  const colors=['#7382e9','#30aa91','#e4ac4b'];$('#departmentSummary').innerHTML=DEPARTMENTS.map((d,i)=>{const count=state.data.students.filter(x=>x.department===d).length;return `<div class="department-item"><span class="department-dot" style="background:${colors[i]}"></span><div><strong>${esc(d)}</strong><small>${faNum(count)} دانشجو</small></div></div>`}).join('');
+
+async function loadPath() {
+  store.set({ loading: true, error: null });
+  renderCurrent();
+  try {
+    const user = await getCurrentUser();
+    if (user.role !== 'student' || !user.student_id) {
+      store.set({ path: [], loading: false, error: 'مسیر آموزشی به حساب دانشجویی پیوند نخورده است.' });
+    } else {
+      const path = await getCourseMap(user.student_id);
+      store.set({ path, loading: false, error: null });
+    }
+  } catch (error) {
+    store.set({ loading: false, error: error.message });
+  }
+  if (store.get().view === 'path') renderCurrent();
 }
-const LIST_CONFIG={students:{title:'مدیریت دانشجویان',desc:'پرونده‌های دانشجویی را جست‌وجو و مدیریت کنید.',columns:[['نام و نام خانوادگی',s=>`<span class="table-name"><span class="person-avatar">${esc((s.fname||'د')[0])}</span>${esc(nameOf(s))}</span>`],['شماره دانشجویی',s=>`<bdi>${esc(s.stid)}</bdi>`],['دانشکده',s=>esc(s.department)],['رشته',s=>esc(s.major)],['تلفن همراه',s=>`<bdi>${esc(s.cphone)}</bdi>`]]},professors:{title:'مدیریت استادان',desc:'اطلاعات اعضای هیئت علمی را مشاهده و به‌روز کنید.',columns:[['نام و نام خانوادگی',s=>`<span class="table-name"><span class="person-avatar">${esc((s.fname||'ا')[0])}</span>${esc(nameOf(s))}</span>`],['کد استاد',s=>`<bdi>${esc(s.lid)}</bdi>`],['دانشکده',s=>esc(s.department)],['رشته',s=>esc(s.major)],['تلفن همراه',s=>`<bdi>${esc(s.cphone)}</bdi>`]]},courses:{title:'مدیریت درس‌ها',desc:'درس‌های ارائه‌شده و تعداد واحد آن‌ها را مدیریت کنید.',columns:[['نام درس',s=>`<span class="table-name"><span class="person-avatar">▤</span>${esc(s.Cname)}</span>`],['کد درس',s=>`<bdi>${esc(s.cid)}</bdi>`],['دانشکده',s=>esc(s.department)],['تعداد واحد',s=>`<span class="badge amber">${faNum(s.credit)} واحد</span>`]]}};
-function renderList(type){const config=LIST_CONFIG[type],root=$(`#${type}View`);if(!root)return;root.innerHTML=`<div class="page-heading list-heading"><div><div class="eyebrow">مدیریت اطلاعات</div><h1>${config.title}</h1><p>${config.desc}</p></div><button class="button button-primary" data-action="open-create" data-type="${type.slice(0,-1)}"><span>＋</span> افزودن ${TYPES[type.slice(0,-1)].label}</button></div><div class="list-tools"><label class="search-wrap"><span>⌕</span><input class="search-input" id="listSearch" placeholder="جست‌وجو در ${TYPES[type.slice(0,-1)].plural}…" value="${esc(state.query)}"></label><select class="filter-select" id="departmentFilter"><option value="all">همه دانشکده‌ها</option>${DEPARTMENTS.map(d=>`<option value="${esc(d)}" ${state.department===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div><section class="panel list-panel"><div class="table-scroll"><table><thead><tr>${config.columns.map(c=>`<th>${c[0]}</th>`).join('')}<th>عملیات</th></tr></thead><tbody id="listRows"></tbody></table></div><div class="table-footer"><span id="resultCount"></span><span class="pagination" id="pagination"></span></div></section>`;fillRows(type);$('#listSearch').addEventListener('input',e=>{state.query=e.target.value;fillRows(type)});$('#departmentFilter').addEventListener('change',e=>{state.department=e.target.value;fillRows(type)})}
-function fillRows(type){const config=LIST_CONFIG[type],schema=TYPES[type.slice(0,-1)],tbody=$('#listRows'),counter=$('#resultCount');if(!config||!schema||!tbody||!counter)return;try{const source=Array.isArray(state.data[type])?state.data[type]:[];const q=state.query.trim().toLocaleLowerCase();const rows=source.filter(row=>(state.department==='all'||row.department===state.department)&&(!q||Object.values(row).some(v=>String(v??'').toLocaleLowerCase().includes(q))));const total=state.totals[type],offset=state.offsets[type];counter.textContent=total>100?`\u0646\u0645\u0627\u06cc\u0634 ${faNum(offset+1)} \u062a\u0627 ${faNum(Math.min(offset+source.length,total))} \u0645\u0648\u0631\u062f \u0627\u0632 ${faNum(total)}`:`\u0646\u0645\u0627\u06cc\u0634 ${faNum(rows.length)} \u0645\u0648\u0631\u062f \u0627\u0632 ${faNum(total)}`;const pages=Math.ceil(total/100),currentPage=Math.floor(offset/100);$('#pagination').innerHTML=pages>1?`<button data-page="${Math.max(0,currentPage-1)}" ${currentPage===0?'disabled':''}>\u0642\u0628\u0644\u06cc</button><button class="active">${faNum(currentPage+1)}</button><button data-page="${Math.min(pages-1,currentPage+1)}" ${currentPage>=pages-1?'disabled':''}>\u0628\u0639\u062f\u06cc</button>`:'';tbody.innerHTML=rows.length?rows.map(row=>`<tr>${config.columns.map(c=>`<td>${c[1](row)||'—'}</td>`).join('')}<td><div class="actions-cell"><button class="row-action" title="ویرایش" aria-label="ویرایش" data-action="edit" data-type="${type.slice(0,-1)}" data-id="${esc(row[schema.key])}">✎</button><button class="row-action delete" title="حذف" aria-label="حذف" data-action="delete" data-type="${type.slice(0,-1)}" data-id="${esc(row[schema.key])}">⌫</button></div></td></tr>`).join(''):`<tr><td class="table-empty" colspan="${config.columns.length+1}">${q?'نتیجه‌ای برای جست‌وجوی شما پیدا نشد.':'هنوز موردی ثبت نشده است.'}</td></tr>`}catch(error){console.error('Could not render list',type,error);counter.textContent='نمایش فهرست با خطا روبه‌رو شد';tbody.innerHTML=`<tr><td class="table-empty" colspan="${config.columns.length+1}">خطا در نمایش فهرست. صفحه را تازه‌سازی کنید.</td></tr>`}}
-async function refreshList(type){const schema=TYPES[type.slice(0,-1)],tbody=$('#listRows'),counter=$('#resultCount');if(!schema||!tbody||!counter)return;counter.textContent='در حال دریافت فهرست…';try{const records=await api(`${schema.endpoint}/?offset=${state.offsets[type]}&limit=100`);state.data[type]=Array.isArray(records)?records:[];renderCounts();fillRows(type)}catch(error){counter.textContent='دریافت فهرست انجام نشد';tbody.innerHTML=`<tr><td class="table-empty" colspan="${LIST_CONFIG[type].columns.length+1}">${esc(error.message)}</td></tr>`}}
-async function goToPage(page){const type=state.view;if(!['students','professors','courses'].includes(type))return;const maxPage=Math.max(0,Math.ceil(state.totals[type]/100)-1);state.offsets[type]=Math.max(0,Math.min(Number(page),maxPage))*100;await refreshList(type)}
-function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function makeField(def,value,type){const [key,label,kind,optionsOrHint,maybeHint]=def;const options=kind==='select'?(Array.isArray(optionsOrHint)?optionsOrHint:String(optionsOrHint).split(' ')):[];const required=!(key==='scourse_ids'||key==='lids'||key==='lcourse_ids');const wide=key==='address'||key==='scourse_ids'||key==='lids'||key==='lcourse_ids';let control='';if(kind==='select'){let list=options;if(key==='major'){list=MAJORS[$('#field-department')?.value||value?.department]||[];}control=`<select id="field-${key}" name="${key}" ${required?'required':''}><option value="">انتخاب کنید</option>${list.map(o=>`<option value="${esc(o)}" ${String(value??'')===String(o)?'selected':''}>${key==='credit'?faNum(o):esc(o)}</option>`).join('')}</select>`}else{control=`<input id="field-${key}" name="${key}" type="${kind}" value="${esc(value??'')}" placeholder="${esc(optionsOrHint||'')}" ${required?'required':''} ${['id','stid','lid','cid','ids_number','ids_code','postal_code','hphone','cphone'].includes(key)?'inputmode="numeric"':''}>`};return `<div class="field ${wide?'wide':''}"><label for="field-${key}">${label}${required?' <i>*</i>':''}</label>${control}</div>`}
-function openForm(type,record=null){state.editing=record;state.editingType=type;const schema=TYPES[type],data=record||{};$('#dialogEyebrow').textContent=`اطلاعات ${schema.label}`;$('#dialogTitle').textContent=record?`ویرایش ${schema.label}`:`ثبت ${schema.label} جدید` ;$('#saveButton').textContent=record?'ذخیره تغییرات':'ذخیره اطلاعات';$('#formError').textContent='';$('#formFields').innerHTML=schema.fields.map(f=>makeField(f,data[f[0]],type)).join('');const dept=$('#field-department'),major=$('#field-major');if(dept&&major){const options=MAJORS[dept.value]||[];major.innerHTML=`<option value="">انتخاب کنید</option>${options.map(x=>`<option value="${esc(x)}" ${data.major===x?'selected':''}>${esc(x)}</option>`).join('')}`;dept.addEventListener('change',()=>{major.innerHTML=`<option value="">انتخاب کنید</option>${(MAJORS[dept.value]||[]).map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}`})}$('#recordDialog').showModal();$('#field-'+schema.key)?.focus()}
-function normalizeDigits(value){return String(value).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
-function validateForm(type,data){const schema=TYPES[type];for(const [key,label,kind,,hint] of schema.fields){const value=data[key];if(value==null||value===''){if(['scourse_ids','lids','lcourse_ids'].includes(key))continue;return `لطفاً «${label}» را وارد کنید.`}if(hint?.startsWith('digits ')){const n=Number(hint.slice(7));if(!new RegExp(`^\\d{${n}}$`).test(normalizeDigits(value)))return `«${label}» باید ${faNum(n)} رقم باشد.`}if(hint==='mobile'&&!/^09\d{9}$/.test(normalizeDigits(value)))return 'شماره همراه باید با ۰۹ شروع شود و ۱۱ رقم باشد.';if(hint==='landline'&&!/^0\d{9,10}$/.test(normalizeDigits(value)))return 'شماره ثابت را با کد شهر وارد کنید.';if(hint==='jalali'&&!/^1[34]\d{2}\/(0[1-9]|1[0-2])\/([0-2]\d|3[01])$/.test(normalizeDigits(value)))return 'تاریخ را به صورت شمسی مانند ۱۳۷۸/۰۵/۱۲ وارد کنید.';if(hint?.startsWith('persian ')){const max=Number(hint.split(' ')[1]);if(value.length>max||!/^[\u0600-\u06FF\s]+$/.test(value))return `«${label}» را با حروف فارسی و حداکثر ${faNum(max)} حرف وارد کنید.`}}return ''}
-$('#recordForm').addEventListener('submit',async e=>{e.preventDefault();const type=state.editingType,schema=TYPES[type],form=new FormData(e.currentTarget),data={};for(const [key] of schema.fields){const value=form.get(key);if(value!==null&&value!=='')data[key]=key==='credit'?Number(normalizeDigits(value)):key==='birth'||['stid','id','lid','cid','ids_number','ids_code','postal_code','hphone','cphone'].includes(key)?normalizeDigits(value):value}const validation=validateForm(type,data);if(validation){$('#formError').textContent=validation;return}const id=state.editing?.[schema.key];$('#saveButton').disabled=true;try{await api(`${schema.endpoint}/${state.editing?encodeURIComponent(id):''}`,{method:state.editing?'PUT':'POST',body:JSON.stringify(data)});$('#recordDialog').close();toast(state.editing?'اطلاعات با موفقیت به‌روز شد.':`${schema.label} با موفقیت ثبت شد.`);await loadAll()}catch(err){$('#formError').textContent=err.message;toast('ذخیره اطلاعات انجام نشد.','error')}finally{$('#saveButton').disabled=false}});
-function askDelete(type,id){state.deleteTarget={type,id};$('#confirmMessage').textContent=`اطلاعات ${TYPES[type].label} با شناسه ${id} برای همیشه حذف می‌شود.`;$('#confirmDialog').showModal()}
-$('#confirmDelete').addEventListener('click',async()=>{if(!state.deleteTarget)return;const {type,id}=state.deleteTarget;try{await api(`${TYPES[type].endpoint}/${encodeURIComponent(id)}`,{method:'DELETE'});$('#confirmDialog').close();toast(`${TYPES[type].label} حذف شد.`);await loadAll()}catch(err){toast(err.message,'error')}});$('#cancelDelete').addEventListener('click',()=>$('#confirmDialog').close());$$('.close-dialog').forEach(b=>b.addEventListener('click',()=>$('#recordDialog').close()));
-function toast(message,kind='success'){const el=document.createElement('div');el.className=`toast ${kind}`;el.textContent=message;$('#toastRegion').append(el);setTimeout(()=>el.remove(),3600)}
-function syncSidebarControls(){const expanded=innerWidth<=720?$('#sidebar').classList.contains('open'):!$('#appShell').classList.contains('collapsed');$('#brandToggle').setAttribute('aria-expanded',String(expanded));$('#menuButton').setAttribute('aria-expanded',String(expanded))}
-function toggleSidebar(){if(innerWidth<=720){$('#sidebar').classList.toggle('open')}else{$('#appShell').classList.toggle('collapsed')}syncSidebarControls()}
-function setView(view){state.view=view;state.query='';state.department='all';$$('.nav-link').forEach(a=>a.classList.toggle('active',a.dataset.view===view));$$('.view').forEach(v=>v.classList.remove('active'));$(`#${view}View`)?.classList.add('active');$('#breadcrumbCurrent').textContent=view==='dashboard'?'نمای کلی':TYPES[view.replace(/s$/,'')]?.plural||'';if(view!=='dashboard'){renderList(view);refreshList(view)}$('#sidebar').classList.remove('open');syncSidebarControls();window.scrollTo({top:0,behavior:'smooth'})}
-document.addEventListener('click',async e=>{const nav=e.target.closest('[data-view]');if(nav){e.preventDefault();setView(nav.dataset.view);history.replaceState(null,'',`#${nav.dataset.view}`);return}const page=e.target.closest('[data-page]');if(page&&!page.disabled){goToPage(page.dataset.page);return}const action=e.target.closest('[data-action]');if(action){const type=action.dataset.type;if(action.dataset.action==='open-create')openForm(type);if(action.dataset.action==='edit'){try{const item=await api(`${TYPES[type].endpoint}/${encodeURIComponent(action.dataset.id)}`);openForm(type,item)}catch(err){toast(err.message,'error')}}if(action.dataset.action==='delete')askDelete(type,action.dataset.id)}});
-$('#brandToggle').addEventListener('click',e=>{e.preventDefault();toggleSidebar()});$('#menuButton').addEventListener('click',toggleSidebar);syncSidebarControls();document.addEventListener('click',e=>{if(innerWidth<=720&&$('#sidebar').classList.contains('open')&&!e.target.closest('#sidebar')&&!e.target.closest('#menuButton')){$('#sidebar').classList.remove('open');syncSidebarControls()}});
-$('#todayLabel').textContent=new Intl.DateTimeFormat('fa-IR',{weekday:'long',month:'long',day:'numeric'}).format(new Date());
-const initial=location.hash.slice(1);if(['students','professors','courses'].includes(initial))setView(initial);loadAll();
+
+const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+const minuteLabel = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+
+async function loadSchedule() {
+  store.set({ loading: true, error: null });
+  renderCurrent();
+  try {
+    const user = await getCurrentUser();
+    if (user.role !== 'student' || !user.student_id) {
+      store.set({ schedule: [], loading: false, error: 'برنامهٔ شخصی به حساب دانشجویی پیوند نخورده است.' });
+    } else {
+      const [enrollments, offerings, courses] = await Promise.all([
+        getStudentSchedule(user.student_id), getOfferings(), getCourseMap(user.student_id),
+      ]);
+      const courseNames = new Map(courses.map(course => [course.cid, course.Cname]));
+      const offeringById = new Map(offerings.map(offering => [offering.id, offering]));
+      const days = WEEKDAYS.map((label, weekday) => ({
+        label,
+        items: enrollments.filter(row => row.status === 'enrolled')
+          .flatMap(row => (offeringById.get(row.offering_id)?.time_slots || [])
+            .filter(slot => slot.weekday === weekday)
+            .map(slot => ({
+              title: courseNames.get(offeringById.get(row.offering_id).course_id) || 'درس',
+              time: `${minuteLabel(slot.start_minute)} تا ${minuteLabel(slot.end_minute)}`,
+            })))
+          .sort((a, b) => a.time.localeCompare(b.time, 'en')),
+      }));
+      store.set({ schedule: days, loading: false, error: null });
+    }
+  } catch (error) {
+    store.set({ loading: false, error: error.message });
+  }
+  if (store.get().view === 'schedule') renderCurrent();
+}
+
+async function loadDashboard() {
+  store.set({ loading: true, error: null });
+  renderCurrent();
+  try {
+    const summary = await getDashboardSummary();
+    store.set({ summary, loading: false, error: null });
+  } catch (error) {
+    store.set({ loading: false, error: error.message });
+  }
+  if (store.get().view === 'dashboard') renderCurrent();
+}
+
+async function loadList() {
+  const state = store.get();
+  if (!getRecordConfig(state.view)) return;
+  const focusedId = ['listSearch','majorFilter'].includes(document.activeElement?.id) ? document.activeElement.id : '';
+  const searchSelection = focusedId ? document.activeElement.selectionStart : null;
+  pending.get(state.view)?.abort();
+  const controller = new AbortController();
+  pending.set(state.view, controller);
+  store.set({ loading: true, error: null });
+  renderCurrent();
+  if (focusedId) {
+    const search = $(`#${focusedId}`);
+    search?.focus();
+    if (search && searchSelection != null) search.setSelectionRange(searchSelection, searchSelection);
+  }
+  try {
+    const result = await listRecords(getRecordConfig(state.view).endpoint, {
+      page: state.page, limit: state.limit, search: state.search, department: state.department,
+      major: state.major, sortBy: state.sortBy, sortOrder: state.sortOrder, signal: controller.signal,
+    });
+    if (controller.signal.aborted) return;
+    store.set({ list: result.items, total: result.total, loading: false, error: null });
+  } catch (error) {
+    if (error.name === 'AbortError' || controller.signal.aborted) return;
+    store.set({ list: [], total: 0, loading: false, error: error.message });
+  }
+  if (store.get().view === state.view && pending.get(state.view) === controller) renderCurrent();
+}
+
+function openForm(type, record = null) {
+  formState = createForm(type, record);
+  const dialog = $('#recordDialog');
+  $('#dialogEyebrow').textContent = `اطلاعات ${type === 'student' ? 'دانشجو' : type === 'professor' ? 'استاد' : 'درس'}`;
+  $('#dialogTitle').textContent = record ? `ویرایش ${type === 'student' ? 'دانشجو' : type === 'professor' ? 'استاد' : 'درس'}` : `افزودن ${type === 'student' ? 'دانشجو' : type === 'professor' ? 'استاد' : 'درس'}`;
+  $('#formError').textContent = '';
+  drawFormStep();
+  dialog.showModal();
+  $('#formFields input, #formFields select, #formFields textarea')?.focus();
+}
+
+function drawFormStep() {
+  if (!formState) return;
+  const wizard = isStudentWizard(formState);
+  $('#wizardProgress').hidden = !wizard;
+  $('#wizardProgress').innerHTML = wizard ? renderWizardProgress(formState.step) : '';
+  $('#formFields').innerHTML = renderFormFields(formState);
+  $('#wizardBack').hidden = !wizard || formState.step === 0;
+  $('#wizardNext').hidden = !wizard || formState.step === 2;
+  $('#saveButton').hidden = wizard && formState.step !== 2;
+  $('#saveButton').disabled = false;
+  const department = $('#field-department');
+  if (department && ['student','professor'].includes(formState.type)) {
+    department.addEventListener('change', () => updateMajorOptions(formState, department.value));
+  }
+  const first = $('#formFields input, #formFields select, #formFields textarea');
+  first?.focus();
+}
+
+function requestFormClose() {
+  if (!formState) return $('#recordDialog').close();
+  captureFormStep(formState, $('#recordForm'));
+  if (formState.dirty) {
+    $('#discardDialog').showModal();
+    return;
+  }
+  $('#recordDialog').close();
+}
+
+function moveWizard(direction) {
+  if (!formState || !isStudentWizard(formState)) return;
+  const form = $('#recordForm');
+  if (direction > 0 && !validateCurrentStep(formState, form)) return;
+  captureFormStep(formState, form);
+  formState.step = Math.max(0, Math.min(2, formState.step + direction));
+  $('#formError').textContent = '';
+  drawFormStep();
+}
+
+async function submitForm(event) {
+  event.preventDefault();
+  if (!formState) return;
+  if (!validateCurrentStep(formState, event.currentTarget)) return;
+  if (isStudentWizard(formState) && formState.step < 2) return moveWizard(1);
+  captureFormStep(formState, event.currentTarget);
+  const payload = serializeForm(formState, event.currentTarget);
+  const config = getRecordConfig(resourceFor(formState.type));
+  const id = formState.record?.[config.id] ?? null;
+  $('#saveButton').disabled = true;
+  $('#formError').textContent = '';
+  try {
+    await saveRecord(config.endpoint, id, payload);
+    $('#recordDialog').close();
+    toast(formState.type === 'student' ? 'پروندهٔ دانشجو ذخیره شد.' : formState.type === 'professor' ? 'اطلاعات استاد ذخیره شد.' : 'درس ذخیره شد.');
+    formState = null;
+    await loadList();
+  } catch (error) {
+    $('#formError').textContent = error.message;
+    $('#saveButton').disabled = false;
+  }
+}
+
+async function editRecord(type, id) {
+  try {
+    const record = await readRecord(getRecordConfig(resourceFor(type)).endpoint, id);
+    openForm(type, record);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function confirmDelete(type, id) {
+  const records = store.get().list;
+  const record = records.find(item => String(item[getRecordConfig(resourceFor(type)).id]) === String(id));
+  deleteTarget = { type, id, name: displayName(record, type) };
+  $('#confirmMessage').textContent = `${deleteTarget.name || 'این مورد'} حذف می‌شود. از این کار مطمئنی؟`;
+  $('#confirmDialog').showModal();
+}
+
+async function deleteSelected() {
+  if (!deleteTarget) return;
+  const target = deleteTarget;
+  $('#confirmDelete').disabled = true;
+  try {
+    await deleteRecord(getRecordConfig(resourceFor(target.type)).endpoint, target.id);
+    $('#confirmDialog').close();
+    toast(`${target.name || 'مورد'} حذف شد.`);
+    deleteTarget = null;
+    await loadList();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    $('#confirmDelete').disabled = false;
+  }
+}
+
+function updateCommandResults() {
+  const query = $('#commandInput').value.trim().toLocaleLowerCase();
+  const routes = Object.entries(ROUTES).filter(([, route]) => route.title.toLocaleLowerCase().includes(query));
+  $('#commandResults').innerHTML = routes.length
+    ? routes.map(([view, route]) => `<button class="command-result" type="button" data-command-view="${view}">${icon(route.icon)}<span>${route.title}</span></button>`).join('')
+    : '<p class="summary-empty">چیزی پیدا نشد. یک عبارت دیگر را امتحان کن.</p>';
+}
+
+function openCommand() {
+  $('#commandInput').value = '';
+  updateCommandResults();
+  $('#commandDialog').showModal();
+  $('#commandInput').focus();
+}
+
+async function showProfile() {
+  try {
+    const { data } = await (await import('./api.js')).request('/auth/me');
+    const roleNames = { admin: 'مدیر سامانه', professor: 'استاد', student: 'دانشجو' };
+    $('#detailTitle').textContent = 'حساب کاربری';
+    $('#detailText').textContent = `نام کاربری: ${data.username}؛ نقش: ${roleNames[data.role] || 'کاربر'}`;
+    $('#detailDialog').showModal();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function chooseTerm() {
+  try {
+    const terms = await getTerms();
+    $('#detailTitle').textContent = 'ترم‌های تعریف‌شده';
+    $('#detailText').textContent = terms.length ? terms.map(term => `${term.name} (${term.academic_year})`).join('، ') : 'هنوز ترمی تعریف نشده است.';
+    $('#detailDialog').showModal();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function onLocationChange() {
+  const next = readLocation();
+  store.set(next);
+  renderCurrent();
+  if (next.view === 'dashboard') loadDashboard();
+  else if (next.view === 'path') loadPath();
+  else if (next.view === 'schedule') loadSchedule();
+  else if (getRecordConfig(next.view)) loadList();
+}
+
+function bindEvents() {
+  document.addEventListener('click', event => {
+    const viewLink = event.target.closest('[data-view]');
+    if (viewLink) {
+      event.preventDefault();
+      showView(viewLink.dataset.view);
+      return;
+    }
+    const pageButton = event.target.closest('[data-page]');
+    if (pageButton && !pageButton.disabled) {
+      store.set({ page: Number(pageButton.dataset.page) });
+      persistRoute();
+      loadList();
+      return;
+    }
+    const commandView = event.target.closest('[data-command-view]');
+    if (commandView) {
+      $('#commandDialog').close();
+      showView(commandView.dataset.commandView);
+      return;
+    }
+    const action = event.target.closest('[data-action]');
+    if (!action) return;
+    const { action: name, type, id } = action.dataset;
+    if (name === 'open-create') openForm(type);
+    else if (name === 'edit') editRecord(type, id);
+    else if (name === 'delete') confirmDelete(type, id);
+    else if (name === 'retry-list') loadList();
+    else if (name === 'retry-dashboard') loadDashboard();
+    else if (name === 'retry-path') loadPath();
+    else if (name === 'retry-schedule') loadSchedule();
+    else if (name === 'toggle-sort') {
+      store.set({ sortOrder: store.get().sortOrder === 'asc' ? 'desc' : 'asc', page: 0 });
+      persistRoute();
+      loadList();
+    } else if (name === 'clear-filters') {
+      store.set({ search: '', department: '', major: '', page: 0 });
+      persistRoute();
+      loadList();
+    } else if (name === 'open-command') openCommand();
+    else if (name === 'profile') showProfile();
+    else if (name === 'help') {
+      $('#detailTitle').textContent = 'راهنمای پاس‌لاین';
+      $('#detailText').textContent = 'از ناوبری برای رفتن بین بخش‌ها استفاده کن. جست‌وجوی سریع با Ctrl+K باز می‌شود.';
+      $('#detailDialog').showModal();
+    } else if (name === 'choose-term') chooseTerm();
+    else if (name === 'close-form') requestFormClose();
+    else if (name === 'keep-editing') $('#discardDialog').close();
+    else if (name === 'discard-form') {
+      $('#discardDialog').close();
+      $('#recordDialog').close();
+      formState = null;
+    } else if (name === 'cancel-delete') $('#confirmDialog').close();
+    else if (name === 'close-detail') $('#detailDialog').close();
+    else if (name === 'show-course') {
+      const item = store.get().path?.find(row => String(row.cid) === String(id));
+      if (item) {
+        $('#detailTitle').textContent = item.Cname;
+        $('#detailText').textContent = item.reason || item.status;
+        $('#detailDialog').showModal();
+      }
+    }
+  });
+
+  $('#recordForm').addEventListener('submit', submitForm);
+  $('#wizardNext').addEventListener('click', () => moveWizard(1));
+  $('#wizardBack').addEventListener('click', () => moveWizard(-1));
+  $('#confirmDelete').addEventListener('click', deleteSelected);
+  $('#recordDialog').addEventListener('cancel', event => {
+    if (formState?.dirty) {
+      event.preventDefault();
+      requestFormClose();
+    }
+  });
+  $('#recordForm').addEventListener('input', event => {
+    if (!formState || !event.target.name) return;
+    formState.dirty = true;
+    if (event.target.name === 'birth') maskJalaliInput(event.target);
+  });
+  $('#recordForm').addEventListener('change', event => {
+    if (event.target.name === 'department') updateMajorOptions(formState, event.target.value);
+  });
+  $('#recordForm').addEventListener('focusout', event => {
+    const input = event.target;
+    if (!formState || !input.name) return;
+    setFieldError(input.name, validateField(input.name, input.value, formState.type, formState.record.department || ''));
+  });
+  document.addEventListener('input', event => {
+    if (event.target.id === 'listSearch') store.set({ search: event.target.value, page: 0 });
+    else if (event.target.id === 'majorFilter') store.set({ major: event.target.value, page: 0 });
+    else return;
+    persistRoute();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, 280);
+  });
+  document.addEventListener('change', event => {
+    if (event.target.id === 'departmentFilter') store.set({ department: event.target.value, page: 0 });
+    else if (event.target.id === 'sortBy') store.set({ sortBy: event.target.value, page: 0 });
+    else return;
+    persistRoute();
+    loadList();
+  });
+  $('#commandInput').addEventListener('input', updateCommandResults);
+  $('#menuButton').addEventListener('click', () => {
+    const open = !$('#sidebar').classList.contains('open');
+    $('#sidebar').classList.toggle('open', open);
+    $('#menuButton').setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', event => {
+    if (innerWidth <= 720 && $('#sidebar').classList.contains('open') && !event.target.closest('#sidebar') && !event.target.closest('#menuButton')) {
+      $('#sidebar').classList.remove('open');
+      $('#menuButton').setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
+      event.preventDefault();
+      openCommand();
+    }
+  });
+  window.addEventListener('hashchange', onLocationChange);
+  window.addEventListener('popstate', onLocationChange);
+}
+
+function start() {
+  $('#todayLabel').textContent = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+  bindEvents();
+  renderCurrent();
+  if (store.get().view === 'dashboard') loadDashboard();
+  else if (store.get().view === 'path') loadPath();
+  else if (store.get().view === 'schedule') loadSchedule();
+  else if (getRecordConfig(store.get().view)) loadList();
+}
+
+start();

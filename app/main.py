@@ -1,6 +1,7 @@
 ﻿"""PassLine FastAPI application."""
 
 from contextlib import asynccontextmanager
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -9,6 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from app.auth.security import configured_secret
 from app.auth.router import router as auth_router
 from app.routers import academic, courses, professors, students
+
+mimetypes.add_type("font/woff2", ".woff2")
 
 
 @asynccontextmanager

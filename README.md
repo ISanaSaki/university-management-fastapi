@@ -85,12 +85,14 @@ Authentication uses short-lived JWT access and refresh cookies with CSRF checks.
 
 ```text
 .
-├── frontend/          # Web interface
-├── docs/screenshots/  # README screenshots
-├── main.py            # FastAPI application and data models
-├── database.db        # SQLite database
+├── app/               # FastAPI auth, models, schemas, services, and routers
+├── frontend/          # Vanilla ES modules, RTL interface, and self-hosted font
+├── migrations/        # Alembic schema changes
+├── scripts/           # Development data tools
+├── tests/             # Backend and frontend tests
+├── main.py            # ASGI entry point
 ├── Dockerfile         # API service image
-├── Dockerfile.nginx   # Web interface and Nginx image
+├── Dockerfile.nginx   # Frontend and Nginx image
 ├── docker-compose.yml # Service definitions
 ├── nginx.conf         # Reverse proxy configuration
 └── requirements.txt   # Python dependencies
