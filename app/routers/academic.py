@@ -286,7 +286,14 @@ def student_course_map(stid: str, user=Depends(get_current_user), session: Sessi
             status, reason = "locked", f"گذراندن پیش‌نیازها لازم است: {', '.join(names)}"
         else:
             status, reason = "available", None
-        results.append({"cid": course.cid, "Cname": course.Cname, "credit": course.credit, "status": status, "reason": reason})
+        results.append({
+            "cid": course.cid,
+            "Cname": course.Cname,
+            "credit": course.credit,
+            "status": status,
+            "reason": reason,
+            "prerequisite_ids": prerequisites,
+        })
     return results
 
 

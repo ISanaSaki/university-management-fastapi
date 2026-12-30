@@ -196,6 +196,18 @@ test('dashboard and path do not show sample names, grades, or made-up totals', (
   assert.match(dashboard, /—/);
 });
 
+test('learning path marks locked stations and names their prerequisite links', () => {
+  const path = renderPath({ items: [
+    { cid: '12001', Cname: 'ریاضی پایه', credit: 3, status: 'available', prerequisite_ids: [] },
+    { cid: '12002', Cname: 'آمار', credit: 3, status: 'locked', reason: 'گذراندن پیش‌نیازها لازم است: ریاضی پایه', prerequisite_ids: ['12001'] },
+  ] });
+  assert.match(path, /data-course-id="12002"/);
+  assert.match(path, /data-prerequisites="\[&quot;12001&quot;\]"/);
+  assert.match(path, /class="prerequisite-list"/);
+  assert.match(path, /data-id="12001">ریاضی پایه/);
+  assert.match(path, /قفل‌شده با پیش‌نیاز/);
+});
+
 test('record cards escape data and use accessible action labels', () => {
   const card = renderRecordCard('courses', { cid: '12001', Cname: '<script>', department: 'علوم پایه', credit: 3 });
   assert.match(card, /&lt;script&gt;/);

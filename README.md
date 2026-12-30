@@ -11,6 +11,7 @@ A Persian, right-to-left web interface for managing students, professors, and co
 ## Features
 
 - Dashboard summary of students, professors, and courses
+- Student learning path with passed, active, available, and locked course stations plus prerequisite links
 - Create, view, update, and delete student, professor, and course records
 - Input validation for common Iranian data formats
 - Interactive FastAPI endpoints backed by SQLite
@@ -75,7 +76,7 @@ docker compose logs -f
 | Professors | `/professors/` | List, retrieve by ID, create, update, and delete |
 | Courses | `/courses/` | List, retrieve by ID, create, update, and delete |
 
-List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, and dashboard summaries.
+List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, and dashboard summaries. Course-map items include prerequisite course IDs for rendering the learning path.
 
 ## Accounts and roles
 

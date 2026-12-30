@@ -114,6 +114,9 @@ def test_prerequisite_grade_gpa_course_map_and_dashboard(client):
     assert gpa["passed_units"] == 6
     statuses = {row["cid"]: row["status"] for row in client.get("/students/40511415001/course-map").json()}
     assert statuses["12001"] == statuses["12002"] == "passed"
+    course_map = {row["cid"]: row for row in client.get("/students/40511415001/course-map").json()}
+    assert course_map["12001"]["prerequisite_ids"] == []
+    assert course_map["12002"]["prerequisite_ids"] == ["12001"]
     assert client.get("/dashboard/summary").status_code == 200
 
 

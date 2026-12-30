@@ -54,12 +54,51 @@ function renderCurrent() {
   const root = $(`#${state.view}View`);
   if (!root) return;
   if (state.view === 'dashboard') root.innerHTML = renderDashboard({ ...state, user: state.user });
-  else if (state.view === 'path') root.innerHTML = renderPath({ items: state.path, loading: state.loading, error: state.error });
+  else if (state.view === 'path') {
+    root.innerHTML = renderPath({ items: state.path, loading: state.loading, error: state.error });
+    drawPrerequisiteLinks(root);
+  }
   else if (state.view === 'schedule') root.innerHTML = renderSchedule({ days: state.schedule, loading: state.loading, error: state.error });
   else root.innerHTML = renderRecords({ type: state.view, state });
 }
 
 function persistRoute() { writeLocation(store.get()); }
+
+function drawPrerequisiteLinks(root = $('#pathView')) {
+  const map = $('.line-map', root);
+  const svg = $('.prerequisite-lines', root);
+  if (!map || !svg) return;
+  const bounds = map.getBoundingClientRect();
+  const width = Math.max(bounds.width, 1);
+  const height = Math.max(bounds.height, 1);
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+  svg.replaceChildren();
+  const rows = $$('.station-row', map);
+  const rowById = new Map(rows.map(row => [row.dataset.courseId, row]));
+  for (const row of rows) {
+    let prerequisites = [];
+    try { prerequisites = JSON.parse(row.dataset.prerequisites || '[]'); } catch { continue; }
+    for (const prerequisiteId of prerequisites) {
+      const prerequisite = rowById.get(String(prerequisiteId));
+      if (!prerequisite) continue;
+      const from = $('button[data-action="show-course"]', prerequisite).getBoundingClientRect();
+      const to = $('button[data-action="show-course"]', row).getBoundingClientRect();
+      const x1 = from.left - bounds.left + from.width / 2;
+      const y1 = from.top - bounds.top + from.height / 2;
+      const x2 = to.left - bounds.left + to.width / 2;
+      const y2 = to.top - bounds.top + to.height / 2;
+      const branch = Math.max(32, Math.min(64, Math.abs(y2 - y1) / 3));
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'prerequisite-link');
+      path.setAttribute('d', `M ${x1} ${y1} C ${x1 - branch} ${y1}, ${x2 - branch} ${y2}, ${x2} ${y2}`);
+      path.setAttribute('data-prerequisite', String(prerequisiteId));
+      path.setAttribute('data-course', row.dataset.courseId);
+      svg.append(path);
+    }
+  }
+}
 
 function showView(view, options = {}) {
   if (!Object.hasOwn(ROUTES, view) || !viewsForRole(store.get().role).includes(view)) return;
@@ -415,8 +454,9 @@ function bindEvents() {
     else if (name === 'show-course') {
       const item = store.get().path?.find(row => String(row.cid) === String(id));
       if (item) {
+        const statusLabels = { passed: 'این درس را گذرانده‌ای.', in_progress: 'این درس در حال گذراندن است.', available: 'این درس برای انتخاب آماده است.', locked: 'این درس هنوز قفل است.' };
         $('#detailTitle').textContent = item.Cname;
-        $('#detailText').textContent = item.reason || item.status;
+        $('#detailText').textContent = item.status === 'locked' && item.reason ? item.reason : statusLabels[item.status] || 'وضعیت این درس در دسترس نیست.';
         $('#detailDialog').showModal();
       }
     }
@@ -480,6 +520,9 @@ function bindEvents() {
   });
   window.addEventListener('hashchange', onLocationChange);
   window.addEventListener('popstate', onLocationChange);
+  window.addEventListener('resize', () => {
+    if (store.get().view === 'path') requestAnimationFrame(() => drawPrerequisiteLinks());
+  });
 }
 
 bindEvents();

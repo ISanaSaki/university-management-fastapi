@@ -79,6 +79,7 @@ class CourseMapItem(BaseModel):
     credit: int
     status: str
     reason: Optional[str] = None
+    prerequisite_ids: list[str] = Field(default_factory=list)
 
 
 class GPAOutput(BaseModel):

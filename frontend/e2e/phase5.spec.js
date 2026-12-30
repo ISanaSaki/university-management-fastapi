@@ -138,6 +138,7 @@ test('admin can create, edit, and delete each record type through the interface'
 test('student and professor navigation follows role, and enrollment and grading persist', async ({ page }) => {
   const suffix = String(Date.now()).slice(-4);
   const courseId = `7${suffix}`;
+  const dependentCourseId = `6${suffix}`;
   const professorId = `8${suffix.padStart(5, '0')}`.slice(-6);
   const studentId = `405114150${suffix.padStart(2, '0')}`.slice(0, 11);
   const updatedCourseName = 'درس ویرایش‌شده';
@@ -146,8 +147,12 @@ test('student and professor navigation follows role, and enrollment and grading 
 
   await signIn(page, adminUsername, adminPassword, '#courses');
   await createCourse(page, courseId, updatedCourseName);
+  await createCourse(page, dependentCourseId, 'آمار پیشرفته');
   await createProfessor(page, professorId, professorName);
   await createStudent(page, studentId, studentName);
+
+  const prerequisiteResponse = await api(page, 'POST', `/courses/${dependentCourseId}/prerequisites/`, { prerequisite_id: courseId });
+  expect(prerequisiteResponse.status()).toBe(201);
 
   const termResponse = await api(page, 'POST', '/terms/', {
     code: `e2e-${suffix}`, name: 'ترم آزمایشی', academic_year: '۱۴۰۵', semester: 'نیمسال اول', is_active: true,
@@ -160,12 +165,6 @@ test('student and professor navigation follows role, and enrollment and grading 
   });
   expect(offeringResponse.ok()).toBeTruthy();
   const offering = await offeringResponse.json();
-  const enrollmentResponse = await api(page, 'POST', '/enrollments/', { student_id: studentId, offering_id: offering.id });
-  expect(enrollmentResponse.ok()).toBeTruthy();
-  const enrollment = await enrollmentResponse.json();
-  const gradeResponse = await api(page, 'PUT', `/enrollments/${enrollment.id}/grade`, { grade: 16 });
-  expect(gradeResponse.ok()).toBeTruthy();
-  expect((await gradeResponse.json()).status).toBe('completed');
 
   const studentUser = await api(page, 'POST', '/auth/users', {
     username: `student-${suffix}`, password: 'student-test-password-123', role: 'student', student_id: studentId,
@@ -181,7 +180,27 @@ test('student and professor navigation follows role, and enrollment and grading 
   await expect(page.locator('.sidebar').getByRole('link', { name: /مسیر من/ })).toBeVisible();
   await expect(page.locator('.sidebar').getByRole('link', { name: /دانشجوها/ })).toBeHidden();
   await page.goto('/#path');
-  await expect(page.locator('#pathView')).toContainText(updatedCourseName);
+  const lockedStation = page.locator(`[data-course-id="${dependentCourseId}"]`);
+  await expect(lockedStation).toContainText('قفل‌شده با پیش‌نیاز');
+  await lockedStation.getByRole('button', { name: /جزئیات قفل‌شده با پیش‌نیاز درس آمار پیشرفته/ }).click();
+  await expect(page.locator('#detailText')).toContainText(updatedCourseName);
+  await page.locator('#detailDialog').getByRole('button', { name: 'بستن' }).click();
+  await expect(page.locator(`[data-course-id="${dependentCourseId}"] .prerequisite-list`).getByRole('button', { name: updatedCourseName })).toBeVisible();
+
+  await signOut(page);
+  await signIn(page, adminUsername, adminPassword);
+  const enrollmentResponse = await api(page, 'POST', '/enrollments/', { student_id: studentId, offering_id: offering.id });
+  expect(enrollmentResponse.ok()).toBeTruthy();
+  const enrollment = await enrollmentResponse.json();
+  const gradeResponse = await api(page, 'PUT', `/enrollments/${enrollment.id}/grade`, { grade: 16 });
+  expect(gradeResponse.ok()).toBeTruthy();
+  expect((await gradeResponse.json()).status).toBe('completed');
+
+  await signOut(page);
+  await signIn(page, `student-${suffix}`, 'student-test-password-123');
+  await page.goto('/#path');
+  await expect(page.locator(`[data-course-id="${dependentCourseId}"]`)).toContainText('آمادهٔ انتخاب');
+  await expect(page.locator('.prerequisite-link')).toHaveCount(1);
 
   await signOut(page);
   await signIn(page, `professor-${suffix}`, 'professor-test-password-123');
