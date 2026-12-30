@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
+from app.auth.security import get_current_user, require_admin, professor_access
 from app.db import get_session
 from app.models import Professor
 from app.schemas import ProfessorPayload
@@ -14,14 +15,19 @@ router = APIRouter(prefix="/professors", tags=["professors"])
 SORT_FIELDS = {"lid", "fname", "lname", "department", "major"}
 
 
-def serialize_professor(session: Session, professor: Professor) -> dict:
+def serialize_professor(session: Session, professor: Professor, mask: bool = False) -> dict:
     data = professor.model_dump()
     data["lcourse_ids"] = legacy_csv(session, "professor", professor.lid, "lcourse_ids")
+    if mask:
+        data["id"] = "********" + data["id"][-2:]
+        data["cphone"] = data["cphone"][:3] + "******" + data["cphone"][-2:]
+        data["address"] = "نشانی پنهان‌شده"
+        data["hphone"] = "تلفن ثابت پنهان‌شده"
     return data
 
 
 @router.post("/", response_model=ProfessorPayload)
-def create_professor(payload: ProfessorPayload, session: Session = Depends(get_session)):
+def create_professor(payload: ProfessorPayload, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     data = payload.model_dump(exclude={"lcourse_ids"})
     professor = Professor(**data)
     session.add(professor)
@@ -30,7 +36,7 @@ def create_professor(payload: ProfessorPayload, session: Session = Depends(get_s
     return serialize_professor(session, professor)
 
 
-@router.get("/", response_model=list[ProfessorPayload])
+@router.get("/", response_model=None)
 def read_professors(
     response: Response,
     offset: int = Query(default=0, ge=0),
@@ -40,6 +46,7 @@ def read_professors(
     major: str | None = None,
     sort_by: str = "lid",
     sort_order: str = "asc",
+    _admin=Depends(require_admin),
     session: Session = Depends(get_session),
 ):
     if sort_by not in SORT_FIELDS or sort_order not in {"asc", "desc"}:
@@ -56,11 +63,12 @@ def read_professors(
     response.headers["X-Total-Count"] = str(total)
     sort_column = getattr(Professor, sort_by)
     statement = select(Professor).where(*conditions).order_by(sort_column.desc() if sort_order == "desc" else sort_column.asc()).offset(offset).limit(limit)
-    return [serialize_professor(session, row) for row in session.exec(statement).all()]
+    return [serialize_professor(session, row, mask=True) for row in session.exec(statement).all()]
 
 
 @router.get("/{lid}", response_model=ProfessorPayload)
-def read_professor(lid: str, session: Session = Depends(get_session)):
+def read_professor(lid: str, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    professor_access(lid, user)
     professor = session.get(Professor, lid)
     if professor is None:
         raise HTTPException(status_code=404, detail="استاد پیدا نشد")
@@ -68,7 +76,7 @@ def read_professor(lid: str, session: Session = Depends(get_session)):
 
 
 @router.put("/{lid}", response_model=ProfessorPayload)
-def update_professor(lid: str, payload: ProfessorPayload, session: Session = Depends(get_session)):
+def update_professor(lid: str, payload: ProfessorPayload, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     if payload.lid != lid:
         raise HTTPException(status_code=422, detail="شناسهٔ بدنه باید با شناسهٔ مسیر یکسان باشد")
     professor = session.get(Professor, lid)
@@ -84,7 +92,7 @@ def update_professor(lid: str, payload: ProfessorPayload, session: Session = Dep
 
 
 @router.delete("/{lid}")
-def delete_professor(lid: str, session: Session = Depends(get_session)):
+def delete_professor(lid: str, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     professor = session.get(Professor, lid)
     if professor is None:
         raise HTTPException(status_code=404, detail="استاد پیدا نشد")

@@ -1,6 +1,6 @@
 ﻿"""Relational SQLModel definitions."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy import UniqueConstraint
@@ -113,3 +113,30 @@ class LegacyRelationIssue(SQLModel, table=True):
     reason: str = Field(default="unknown_identifier", max_length=40)
 
     __table_args__ = (UniqueConstraint("owner_type", "owner_id", "field_name", "position", name="uq_legacy_issue_position"),)
+
+
+class User(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True, max_length=80)
+    password_hash: str = Field(max_length=255)
+    role: str = Field(max_length=20, index=True)
+    student_id: Optional[str] = Field(default=None, foreign_key="student.stid", unique=True)
+    professor_id: Optional[str] = Field(default=None, foreign_key="professor.lid", unique=True)
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class AuthSession(SQLModel, table=True):
+    id: str = Field(primary_key=True, max_length=36)
+    user_id: int = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
+    refresh_jti_hash: str = Field(max_length=64)
+    csrf_hash: str = Field(max_length=64)
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class LoginAttempt(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    attempt_key: str = Field(index=True, max_length=160)
+    attempted_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)

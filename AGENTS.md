@@ -16,6 +16,7 @@ python -m venv .venv
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
 alembic upgrade head
+python -m app.auth.cli create-admin --username admin
 uvicorn main:app --reload --host 127.0.0.1 --port 8080
 ```
 
@@ -28,6 +29,8 @@ docker compose up
 ```
 
 To populate a development database with fake Persian records, run `python scripts/seed.py` after migrating. All national identifiers in the seed are zeroed test values.
+
+Set `JWT_SECRET` to a private random value of at least 32 bytes before starting the API. Copy `.env.example` to `.env` for Docker Compose and create the initial admin after migrating.
 
 ## Test
 

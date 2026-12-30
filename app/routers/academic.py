@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.auth.security import get_current_user, require_admin, student_access
 from app.db import get_session
 from app.models import (
     Course,
@@ -45,17 +46,17 @@ def offering_output(session: Session, offering: CourseOffering) -> dict:
 
 
 @router.post("/terms/", response_model=Term)
-def post_term(payload: TermInput, session: Session = Depends(get_session)):
+def post_term(payload: TermInput, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     return create_term(session, payload)
 
 
 @router.get("/terms/", response_model=list[Term])
-def list_terms(session: Session = Depends(get_session)):
+def list_terms(_admin=Depends(require_admin), session: Session = Depends(get_session)):
     return session.exec(select(Term).order_by(Term.academic_year, Term.semester, Term.id)).all()
 
 
 @router.get("/terms/{term_id}", response_model=Term)
-def get_term(term_id: int, session: Session = Depends(get_session)):
+def get_term(term_id: int, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     term = session.get(Term, term_id)
     if term is None:
         raise HTTPException(status_code=404, detail="ترم پیدا نشد")
@@ -63,7 +64,7 @@ def get_term(term_id: int, session: Session = Depends(get_session)):
 
 
 @router.put("/terms/{term_id}", response_model=Term)
-def update_term(term_id: int, payload: TermInput, session: Session = Depends(get_session)):
+def update_term(term_id: int, payload: TermInput, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     term = session.get(Term, term_id)
     if term is None:
         raise HTTPException(status_code=404, detail="ترم پیدا نشد")
@@ -75,7 +76,7 @@ def update_term(term_id: int, payload: TermInput, session: Session = Depends(get
 
 
 @router.delete("/terms/{term_id}")
-def delete_term(term_id: int, session: Session = Depends(get_session)):
+def delete_term(term_id: int, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     term = session.get(Term, term_id)
     if term is None:
         raise HTTPException(status_code=404, detail="ترم پیدا نشد")
@@ -85,7 +86,7 @@ def delete_term(term_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/offerings/", response_model=OfferingOutput)
-def post_offering(payload: OfferingInput, session: Session = Depends(get_session)):
+def post_offering(payload: OfferingInput, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     offering = create_offering(session, payload)
     return offering_output(session, offering)
 
@@ -97,8 +98,12 @@ def list_offerings(
     professor_id: str | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=100),
-    session: Session = Depends(get_session),
+    user=Depends(get_current_user), session: Session = Depends(get_session),
 ):
+    if user.role == "professor":
+        professor_id = user.professor_id
+    elif user.role not in {"admin", "student"}:
+        raise HTTPException(status_code=403, detail="به فهرست ارائه‌های درس دسترسی ندارید")
     statement = select(CourseOffering)
     if term_id is not None:
         statement = statement.where(CourseOffering.term_id == term_id)
@@ -111,15 +116,17 @@ def list_offerings(
 
 
 @router.get("/offerings/{offering_id}", response_model=OfferingOutput)
-def get_offering(offering_id: int, session: Session = Depends(get_session)):
+def get_offering(offering_id: int, user=Depends(get_current_user), session: Session = Depends(get_session)):
     offering = session.get(CourseOffering, offering_id)
     if offering is None:
         raise HTTPException(status_code=404, detail="ارائهٔ درس پیدا نشد")
+    if user.role != "admin" and not (user.role == "professor" and user.professor_id == offering.professor_id):
+        raise HTTPException(status_code=403, detail="به این ارائهٔ درس دسترسی ندارید")
     return offering_output(session, offering)
 
 
 @router.put("/offerings/{offering_id}", response_model=OfferingOutput)
-def update_offering(offering_id: int, payload: OfferingInput, session: Session = Depends(get_session)):
+def update_offering(offering_id: int, payload: OfferingInput, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     offering = session.get(CourseOffering, offering_id)
     if offering is None:
         raise HTTPException(status_code=404, detail="ارائهٔ درس پیدا نشد")
@@ -144,7 +151,7 @@ def delete_slots(offering_id: int):
 
 
 @router.delete("/offerings/{offering_id}")
-def delete_offering(offering_id: int, session: Session = Depends(get_session)):
+def delete_offering(offering_id: int, _admin=Depends(require_admin), session: Session = Depends(get_session)):
     offering = session.get(CourseOffering, offering_id)
     if offering is None:
         raise HTTPException(status_code=404, detail="ارائهٔ درس پیدا نشد")
@@ -154,7 +161,11 @@ def delete_offering(offering_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/enrollments/", response_model=EnrollmentOutput)
-def post_enrollment(payload: EnrollmentInput, session: Session = Depends(get_session)):
+def post_enrollment(payload: EnrollmentInput, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    if user.role == "student" and user.student_id != payload.student_id:
+        raise HTTPException(status_code=403, detail="فقط می‌توانید برای خودتان انتخاب واحد کنید")
+    if user.role not in {"admin", "student"}:
+        raise HTTPException(status_code=403, detail="اجازهٔ انتخاب واحد ندارید")
     return enroll_student(session, payload)
 
 
@@ -162,28 +173,37 @@ def post_enrollment(payload: EnrollmentInput, session: Session = Depends(get_ses
 def list_enrollments(
     student_id: str | None = None,
     offering_id: int | None = None,
-    session: Session = Depends(get_session),
+    user=Depends(get_current_user), session: Session = Depends(get_session),
 ):
     statement = select(Enrollment)
     if student_id:
         statement = statement.where(Enrollment.student_id == student_id)
     if offering_id is not None:
         statement = statement.where(Enrollment.offering_id == offering_id)
+    if user.role == "student":
+        statement = statement.where(Enrollment.student_id == user.student_id)
+    elif user.role == "professor":
+        own_offerings = select(CourseOffering.id).where(CourseOffering.professor_id == user.professor_id)
+        statement = statement.where(Enrollment.offering_id.in_(own_offerings))
     return session.exec(statement.order_by(Enrollment.id)).all()
 
 
 @router.get("/students/{stid}/enrollments/", response_model=list[EnrollmentOutput])
-def student_enrollments(stid: str, session: Session = Depends(get_session)):
+def student_enrollments(stid: str, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    student_access(stid, user)
     if session.get(Student, stid) is None:
         raise HTTPException(status_code=404, detail="دانشجو پیدا نشد")
     return session.exec(select(Enrollment).where(Enrollment.student_id == stid).order_by(Enrollment.id)).all()
 
 
 @router.put("/enrollments/{enrollment_id}/grade", response_model=EnrollmentOutput)
-def put_grade(enrollment_id: int, payload: GradeInput, session: Session = Depends(get_session)):
+def put_grade(enrollment_id: int, payload: GradeInput, user=Depends(get_current_user), session: Session = Depends(get_session)):
     enrollment = session.get(Enrollment, enrollment_id)
     if enrollment is None:
         raise HTTPException(status_code=404, detail="ثبت‌نام پیدا نشد")
+    offering = session.get(CourseOffering, enrollment.offering_id)
+    if user.role != "admin" and not (user.role == "professor" and user.professor_id == offering.professor_id):
+        raise HTTPException(status_code=403, detail="فقط استاد این درس می‌تواند نمره را ثبت کند")
     enrollment.grade = payload.grade
     enrollment.status = "enrolled" if payload.grade is None else "completed"
     save_changes(session)
@@ -192,17 +212,20 @@ def put_grade(enrollment_id: int, payload: GradeInput, session: Session = Depend
 
 
 @router.delete("/enrollments/{enrollment_id}")
-def drop_enrollment(enrollment_id: int, session: Session = Depends(get_session)):
+def drop_enrollment(enrollment_id: int, user=Depends(get_current_user), session: Session = Depends(get_session)):
     enrollment = session.get(Enrollment, enrollment_id)
     if enrollment is None:
         raise HTTPException(status_code=404, detail="ثبت‌نام پیدا نشد")
+    if user.role != "admin" and not (user.role == "student" and user.student_id == enrollment.student_id):
+        raise HTTPException(status_code=403, detail="فقط می‌توانید ثبت‌نام خودتان را حذف کنید")
     enrollment.status = "dropped"
     save_changes(session)
     return {"ok": True}
 
 
 @router.get("/students/{stid}/gpa", response_model=GPAOutput)
-def student_gpa(stid: str, term_id: int | None = None, session: Session = Depends(get_session)):
+def student_gpa(stid: str, term_id: int | None = None, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    student_access(stid, user)
     if session.get(Student, stid) is None:
         raise HTTPException(status_code=404, detail="دانشجو پیدا نشد")
     records = session.exec(
@@ -232,7 +255,8 @@ def student_gpa(stid: str, term_id: int | None = None, session: Session = Depend
 
 
 @router.get("/students/{stid}/course-map", response_model=list[CourseMapItem])
-def student_course_map(stid: str, session: Session = Depends(get_session)):
+def student_course_map(stid: str, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    student_access(stid, user)
     if session.get(Student, stid) is None:
         raise HTTPException(status_code=404, detail="دانشجو پیدا نشد")
     grade_rows = session.exec(
@@ -267,7 +291,7 @@ def student_course_map(stid: str, session: Session = Depends(get_session)):
 
 
 @router.get("/dashboard/summary", response_model=DashboardSummary)
-def dashboard_summary(session: Session = Depends(get_session)):
+def dashboard_summary(_admin=Depends(require_admin), session: Session = Depends(get_session)):
     students = session.exec(select(func.count()).select_from(Student)).one()
     professors = session.exec(select(func.count()).select_from(Professor)).one()
     courses = session.exec(select(func.count()).select_from(Course)).one()

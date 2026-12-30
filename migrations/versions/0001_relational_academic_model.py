@@ -45,7 +45,16 @@ def _copy_field(connection, owner_table, owner_column, field_name, owner_type, t
 
 def upgrade():
     connection = op.get_bind()
-    SQLModel.metadata.create_all(connection)
+    phase2_tables = [
+        SQLModel.metadata.tables[name]
+        for name in (
+            "student", "professor", "course", "term", "courseoffering",
+            "offeringtimeslot", "enrollment", "courseprerequisite",
+            "legacystudentcourse", "legacystudentprofessor",
+            "legacyprofessorcourse", "legacyrelationissue",
+        )
+    ]
+    SQLModel.metadata.create_all(connection, tables=phase2_tables)
     _copy_field(connection, "student", "stid", "scourse_ids", "student", "course", "cid", "legacystudentcourse", "student_id", "course_id")
     _copy_field(connection, "student", "stid", "lids", "student", "professor", "lid", "legacystudentprofessor", "student_id", "professor_id")
     _copy_field(connection, "professor", "lid", "lcourse_ids", "professor", "course", "cid", "legacyprofessorcourse", "professor_id", "course_id")

@@ -35,6 +35,8 @@ python -m venv .venv
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
 alembic upgrade head
+python -m app.auth.cli create-admin --username admin
+$env:JWT_SECRET = "replace-with-a-random-secret-at-least-32-bytes-long"
 uvicorn main:app --reload --host 127.0.0.1 --port 8080
 ```
 
@@ -44,15 +46,18 @@ Open these URLs:
 - Interactive API documentation: <http://localhost:8080/docs>
 - ReDoc API documentation: <http://localhost:8080/redoc>
 
-The application uses `DATABASE_PATH` for SQLite and defaults to `database.db`. Run `alembic upgrade head` before the first local startup. For a fresh Docker volume, run the migration command shown above before starting the services.
+The application uses `DATABASE_PATH` for SQLite and defaults to `database.db`. Set `JWT_SECRET` to a random value of at least 32 bytes before starting the API. Run `alembic upgrade head`, create the first administrator, then start the server.
 
 ## Run with Docker
 
 With Docker Desktop and Docker Compose running, execute this from the project root:
 
 ```bash
+cp .env.example .env
+# Replace JWT_SECRET with a random value of at least 32 bytes.
 docker compose build
 docker compose run --rm backend alembic upgrade head
+docker compose run --rm backend python -m app.auth.cli create-admin --username admin
 docker compose up
 ```
 
@@ -71,6 +76,10 @@ docker compose logs -f
 | Courses | `/courses/` | List, retrieve by ID, create, update, and delete |
 
 List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, and dashboard summaries.
+
+## Accounts and roles
+
+Authentication uses short-lived JWT access and refresh cookies with CSRF checks. Create the first administrator through the CLI after migration. An administrator can create linked student and professor accounts through `POST /auth/users`. Copy `.env.example` to `.env` and set a private `JWT_SECRET` before Docker startup.
 
 ## Project Structure
 

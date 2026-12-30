@@ -7,17 +7,23 @@ from sqlalchemy.pool import StaticPool
 
 import main
 from app.db import get_session
+from app.auth.security import hash_password
+from app.models import User
 
 
 @pytest.fixture
 
 def client(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", "test-secret-0123456789-abcdefgh-0123456789")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(User(username="admin", password_hash=hash_password("correct-horse-battery"), role="admin"))
+        session.commit()
 
     def get_test_session():
         with Session(engine) as session:
@@ -25,6 +31,9 @@ def client(monkeypatch):
 
     main.app.dependency_overrides[get_session] = get_test_session
     with TestClient(main.app) as test_client:
+        login = test_client.post("/auth/login", json={"username": "admin", "password": "correct-horse-battery"})
+        assert login.status_code == 200
+        test_client.headers.update({"X-CSRF-Token": test_client.cookies.get("passline_csrf")})
         yield test_client
     main.app.dependency_overrides.clear()
     engine.dispose()

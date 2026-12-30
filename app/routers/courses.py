@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
+from app.auth.security import require_admin
 from app.db import get_session
 from app.models import Course, CoursePrerequisite
 from app.schemas import CoursePayload, PrerequisiteInput
 from app.services.academic import add_prerequisite
 from app.services.persistence import save_changes, save_new
 
-router = APIRouter(prefix="/courses", tags=["courses"])
+router = APIRouter(prefix="/courses", tags=["courses"], dependencies=[Depends(require_admin)])
 SORT_FIELDS = {"cid", "Cname", "department", "credit"}
 
 
