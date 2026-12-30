@@ -1,6 +1,6 @@
 import {
   deleteRecord, getCourseMap, getCurrentUser, getDashboardSummary, getOfferings,
-  getStudentSchedule, getTerms, listRecords, readRecord, saveRecord,
+  getStudentSchedule, listRecords, logout, readRecord, saveRecord,
 } from './api.js';
 import { displayName, icon, toast } from './components.js';
 import {
@@ -23,6 +23,23 @@ let searchTimer = null;
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const resourceFor = type => type === 'student' ? 'students' : type === 'professor' ? 'professors' : 'courses';
+const viewsForRole = role => ({
+  admin: ['dashboard', 'students', 'professors', 'courses'],
+  student: ['dashboard', 'path', 'schedule'],
+  professor: ['dashboard'],
+}[role] || []);
+
+function applyRoleNavigation(role) {
+  const allowed = new Set(viewsForRole(role));
+  $$('[data-view]').forEach(link => { link.hidden = !allowed.has(link.dataset.view); });
+  $$('.nav-divider').forEach(divider => { divider.hidden = role !== 'admin'; });
+}
+
+function updateProfile(user) {
+  const roleNames = { admin: 'مدیر سامانه', professor: 'استاد', student: 'دانشجو' };
+  $('#profileName').textContent = user.username;
+  $('#profileRole').textContent = roleNames[user.role] || 'کاربر';
+}
 
 function renderCurrent() {
   const state = store.get();
@@ -36,7 +53,7 @@ function renderCurrent() {
   });
   const root = $(`#${state.view}View`);
   if (!root) return;
-  if (state.view === 'dashboard') root.innerHTML = renderDashboard(state);
+  if (state.view === 'dashboard') root.innerHTML = renderDashboard({ ...state, user: state.user });
   else if (state.view === 'path') root.innerHTML = renderPath({ items: state.path, loading: state.loading, error: state.error });
   else if (state.view === 'schedule') root.innerHTML = renderSchedule({ days: state.schedule, loading: state.loading, error: state.error });
   else root.innerHTML = renderRecords({ type: state.view, state });
@@ -45,7 +62,7 @@ function renderCurrent() {
 function persistRoute() { writeLocation(store.get()); }
 
 function showView(view, options = {}) {
-  if (!Object.hasOwn(ROUTES, view)) return;
+  if (!Object.hasOwn(ROUTES, view) || !viewsForRole(store.get().role).includes(view)) return;
   const sameView = store.get().view === view;
   store.set({ view, page: sameView ? store.get().page : 0, search: sameView ? store.get().search : '', department: sameView ? store.get().department : '', major: sameView ? store.get().major : '' });
   renderCurrent();
@@ -71,7 +88,7 @@ async function loadPath() {
       store.set({ path, loading: false, error: null });
     }
   } catch (error) {
-    store.set({ loading: false, error: error.message });
+    store.set(error.status === 404 ? { path: [], loading: false, error: null } : { loading: false, error: error.message });
   }
   if (store.get().view === 'path') renderCurrent();
 }
@@ -106,19 +123,24 @@ async function loadSchedule() {
       store.set({ schedule: days, loading: false, error: null });
     }
   } catch (error) {
-    store.set({ loading: false, error: error.message });
+    store.set(error.status === 404 ? { schedule: [], loading: false, error: null } : { loading: false, error: error.message });
   }
   if (store.get().view === 'schedule') renderCurrent();
 }
 
 async function loadDashboard() {
+  if (store.get().role !== 'admin') {
+    store.set({ loading: false, error: null, summary: null });
+    renderCurrent();
+    return;
+  }
   store.set({ loading: true, error: null });
   renderCurrent();
   try {
     const summary = await getDashboardSummary();
     store.set({ summary, loading: false, error: null });
   } catch (error) {
-    store.set({ loading: false, error: error.message });
+    store.set(error.status === 404 ? { summary: null, loading: false, error: null } : { loading: false, error: error.message });
   }
   if (store.get().view === 'dashboard') renderCurrent();
 }
@@ -147,7 +169,7 @@ async function loadList() {
     store.set({ list: result.items, total: result.total, loading: false, error: null });
   } catch (error) {
     if (error.name === 'AbortError' || controller.signal.aborted) return;
-    store.set({ list: [], total: 0, loading: false, error: error.message });
+    store.set({ list: [], total: 0, loading: false, error: error.status === 404 ? null : error.message });
   }
   if (store.get().view === state.view && pending.get(state.view) === controller) renderCurrent();
 }
@@ -206,12 +228,13 @@ async function submitForm(event) {
   if (!formState) return;
   if (!validateCurrentStep(formState, event.currentTarget)) return;
   if (isStudentWizard(formState) && formState.step < 2) return moveWizard(1);
+  const config = getRecordConfig(resourceFor(formState.type));
+  const id = formState.editing ? formState.record?.[config.id] ?? null : null;
   captureFormStep(formState, event.currentTarget);
   const payload = serializeForm(formState, event.currentTarget);
-  const config = getRecordConfig(resourceFor(formState.type));
-  const id = formState.record?.[config.id] ?? null;
   $('#saveButton').disabled = true;
   $('#formError').textContent = '';
+  $$('.field-error').forEach(node => { node.textContent = ''; });
   try {
     await saveRecord(config.endpoint, id, payload);
     $('#recordDialog').close();
@@ -219,7 +242,14 @@ async function submitForm(event) {
     formState = null;
     await loadList();
   } catch (error) {
-    $('#formError').textContent = error.message;
+    if (error.field) {
+      const fieldName = error.field === 'loc' ? '' : error.field;
+      const field = $(`#field-${CSS.escape(fieldName)}`);
+      if (field) {
+        setFieldError(field.name, error.message);
+        field.focus();
+      } else $('#formError').textContent = error.message;
+    } else $('#formError').textContent = error.message;
     $('#saveButton').disabled = false;
   }
 }
@@ -260,7 +290,8 @@ async function deleteSelected() {
 
 function updateCommandResults() {
   const query = $('#commandInput').value.trim().toLocaleLowerCase();
-  const routes = Object.entries(ROUTES).filter(([, route]) => route.title.toLocaleLowerCase().includes(query));
+  const allowed = new Set(viewsForRole(store.get().role));
+  const routes = Object.entries(ROUTES).filter(([view, route]) => allowed.has(view) && route.title.toLocaleLowerCase().includes(query));
   $('#commandResults').innerHTML = routes.length
     ? routes.map(([view, route]) => `<button class="command-result" type="button" data-command-view="${view}">${icon(route.icon)}<span>${route.title}</span></button>`).join('')
     : '<p class="summary-empty">چیزی پیدا نشد. یک عبارت دیگر را امتحان کن.</p>';
@@ -275,21 +306,11 @@ function openCommand() {
 
 async function showProfile() {
   try {
-    const { data } = await (await import('./api.js')).request('/auth/me');
+    const data = store.get().user;
     const roleNames = { admin: 'مدیر سامانه', professor: 'استاد', student: 'دانشجو' };
     $('#detailTitle').textContent = 'حساب کاربری';
     $('#detailText').textContent = `نام کاربری: ${data.username}؛ نقش: ${roleNames[data.role] || 'کاربر'}`;
-    $('#detailDialog').showModal();
-  } catch (error) {
-    toast(error.message, 'error');
-  }
-}
-
-async function chooseTerm() {
-  try {
-    const terms = await getTerms();
-    $('#detailTitle').textContent = 'ترم‌های تعریف‌شده';
-    $('#detailText').textContent = terms.length ? terms.map(term => `${term.name} (${term.academic_year})`).join('، ') : 'هنوز ترمی تعریف نشده است.';
+    $('[data-action="logout"]').hidden = false;
     $('#detailDialog').showModal();
   } catch (error) {
     toast(error.message, 'error');
@@ -298,6 +319,7 @@ async function chooseTerm() {
 
 function onLocationChange() {
   const next = readLocation();
+  if (!viewsForRole(store.get().role).includes(next.view)) next.view = 'dashboard';
   store.set(next);
   renderCurrent();
   if (next.view === 'dashboard') loadDashboard();
@@ -306,8 +328,35 @@ function onLocationChange() {
   else if (getRecordConfig(next.view)) loadList();
 }
 
+function showLogin(next = window.location.hash || '#dashboard') {
+  const destination = next.startsWith('#') ? next : '#dashboard';
+  window.location.assign(`/login.html?next=${encodeURIComponent(destination)}`);
+}
+
+async function start() {
+  window.addEventListener('passline:auth-expired', () => showLogin());
+  $('#todayLabel').textContent = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+  try {
+    const user = await getCurrentUser();
+    const state = readLocation();
+    const allowed = viewsForRole(user.role);
+    const view = allowed.includes(state.view) ? state.view : 'dashboard';
+    store.set({ ...state, view, user, role: user.role });
+    updateProfile(user);
+    applyRoleNavigation(user.role);
+    renderCurrent();
+    if (view === 'dashboard') loadDashboard();
+    else if (view === 'path') loadPath();
+    else if (view === 'schedule') loadSchedule();
+    else if (getRecordConfig(view)) loadList();
+    if (view !== state.view) persistRoute();
+  } catch {
+    showLogin();
+  }
+}
+
 function bindEvents() {
-  document.addEventListener('click', event => {
+  document.addEventListener('click', async event => {
     const viewLink = event.target.closest('[data-view]');
     if (viewLink) {
       event.preventDefault();
@@ -347,12 +396,15 @@ function bindEvents() {
       loadList();
     } else if (name === 'open-command') openCommand();
     else if (name === 'profile') showProfile();
+    else if (name === 'logout') {
+      try { await logout(); } catch { /* Expired sessions are cleared by the login redirect. */ }
+      showLogin('#dashboard');
+    }
     else if (name === 'help') {
       $('#detailTitle').textContent = 'راهنمای پاس‌لاین';
       $('#detailText').textContent = 'از ناوبری برای رفتن بین بخش‌ها استفاده کن. جست‌وجوی سریع با Ctrl+K باز می‌شود.';
       $('#detailDialog').showModal();
-    } else if (name === 'choose-term') chooseTerm();
-    else if (name === 'close-form') requestFormClose();
+    } else if (name === 'close-form') requestFormClose();
     else if (name === 'keep-editing') $('#discardDialog').close();
     else if (name === 'discard-form') {
       $('#discardDialog').close();
@@ -391,7 +443,7 @@ function bindEvents() {
   $('#recordForm').addEventListener('focusout', event => {
     const input = event.target;
     if (!formState || !input.name) return;
-    setFieldError(input.name, validateField(input.name, input.value, formState.type, formState.record.department || ''));
+    setFieldError(input.name, validateField(input.name, input.value, formState.type, $('#field-department')?.value || formState.record.department || ''));
   });
   document.addEventListener('input', event => {
     if (event.target.id === 'listSearch') store.set({ search: event.target.value, page: 0 });
@@ -430,14 +482,5 @@ function bindEvents() {
   window.addEventListener('popstate', onLocationChange);
 }
 
-function start() {
-  $('#todayLabel').textContent = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
-  bindEvents();
-  renderCurrent();
-  if (store.get().view === 'dashboard') loadDashboard();
-  else if (store.get().view === 'path') loadPath();
-  else if (store.get().view === 'schedule') loadSchedule();
-  else if (getRecordConfig(store.get().view)) loadList();
-}
-
+bindEvents();
 start();

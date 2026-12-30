@@ -65,7 +65,7 @@
         <div class="top-actions">
           <button class="command-trigger" type="button" data-action="open-command" aria-keyshortcuts="Control+K"><svg><use href="#i-search"></use></svg><span>جست‌وجوی سریع</span><kbd>Ctrl K</kbd></button>
           <span class="today" id="todayLabel"></span>
-          <button class="profile-button" type="button" data-action="profile" aria-label="حساب کاربری"><span class="profile-avatar">پ</span><span class="profile-meta"><strong>فضای آموزشی</strong><small>حساب کاربری</small></span><svg><use href="#i-chevron"></use></svg></button>
+          <button class="profile-button" type="button" data-action="profile" aria-label="حساب کاربری"><span class="profile-avatar">پ</span><span class="profile-meta"><strong id="profileName">حساب کاربری</strong><small id="profileRole">فضای شخصی</small></span><svg><use href="#i-chevron"></use></svg></button>
         </div>
       </header>
 
@@ -101,6 +101,6 @@
   <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle"><span class="confirm-symbol"><svg><use href="#i-trash"></use></svg></span><h2 id="confirmTitle">حذف این مورد؟</h2><p id="confirmMessage"></p><footer class="dialog-actions"><button class="button button-quiet" type="button" data-action="cancel-delete">برگردیم</button><button class="button button-danger" type="button" id="confirmDelete">حذف مورد</button></footer></dialog>
   <dialog class="confirm-dialog" id="discardDialog" aria-labelledby="discardTitle"><span class="confirm-symbol warning"><svg><use href="#i-alert"></use></svg></span><h2 id="discardTitle">تغییرها ذخیره نشده‌اند</h2><p>اگر صفحه را ببندی، اطلاعاتی که وارد کردی پاک می‌شود.</p><footer class="dialog-actions"><button class="button button-quiet" type="button" data-action="keep-editing">ادامهٔ ویرایش</button><button class="button button-danger" type="button" data-action="discard-form">بستن فرم</button></footer></dialog>
   <dialog class="command-dialog" id="commandDialog" aria-labelledby="commandTitle"><h2 id="commandTitle">کجا بریم؟</h2><label class="command-search"><svg><use href="#i-search"></use></svg><input id="commandInput" type="search" placeholder="یک صفحه را جست‌وجو کن" autocomplete="off"></label><div class="command-results" id="commandResults"></div><p class="command-hint">برای بستن، کلید <kbd>Esc</kbd> را بزن</p></dialog>
-  <dialog class="simple-dialog" id="detailDialog" aria-labelledby="detailTitle"><header class="dialog-head"><h2 id="detailTitle"></h2><button class="icon-button" type="button" data-action="close-detail" aria-label="بستن"><svg><use href="#i-close"></use></svg></button></header><p id="detailText"></p></dialog>
+  <dialog class="simple-dialog" id="detailDialog" aria-labelledby="detailTitle"><header class="dialog-head"><h2 id="detailTitle"></h2><button class="icon-button" type="button" data-action="close-detail" aria-label="بستن"><svg><use href="#i-close"></use></svg></button></header><p id="detailText"></p><button class="button button-quiet" type="button" data-action="logout" hidden id="logoutButton">خروج از حساب</button></dialog>
 </body>
 </html>

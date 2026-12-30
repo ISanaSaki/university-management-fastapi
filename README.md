@@ -81,6 +81,22 @@ List routes support pagination through the `offset` and `limit` query parameters
 
 Authentication uses short-lived JWT access and refresh cookies with CSRF checks. Create the first administrator through the CLI after migration. An administrator can create linked student and professor accounts through `POST /auth/users`. Copy `.env.example` to `.env` and set a private `JWT_SECRET` before Docker startup.
 
+The frontend starts at `/login.html`, restores the requested hash route after login, refreshes an expired access cookie once, and sends the CSRF cookie value in `X-CSRF-Token` for write requests. Navigation is filtered by the signed-in role while the backend remains responsible for access checks.
+
+For browser end-to-end tests, run `npm run test:e2e:server` from `frontend` in one terminal. This starts PassLine on a disposable database at port 18084 with a temporary admin account. In another terminal run `npm run test:e2e` from `frontend`. The tests cover admin CRUD for the three original record types, role-based navigation, enrollment, and grade persistence.
+
+| Screen | Endpoints used |
+| --- | --- |
+| Sign in | `POST /auth/login` |
+| Shared session and role | `GET /auth/me`, `POST /auth/refresh`, `POST /auth/logout` |
+| Admin overview | `GET /dashboard/summary` |
+| Admin students | `GET /students/`, `GET /students/{stid}`, `POST /students/`, `PUT /students/{stid}`, `DELETE /students/{stid}` |
+| Admin professors | `GET /professors/`, `GET /professors/{lid}`, `POST /professors/`, `PUT /professors/{lid}`, `DELETE /professors/{lid}` |
+| Admin courses | `GET /courses/`, `GET /courses/{cid}`, `POST /courses/`, `PUT /courses/{cid}`, `DELETE /courses/{cid}` |
+| Student overview | `GET /auth/me` |
+| Student learning path | `GET /auth/me`, `GET /students/{stid}/course-map` |
+| Student timetable | `GET /auth/me`, `GET /students/{stid}/enrollments/`, `GET /offerings/`, `GET /students/{stid}/course-map` |
+
 ## Project Structure
 
 ```text

@@ -8,7 +8,7 @@ const MAJORS = {
   'علوم پایه': ['ریاضی','فیزیک','شیمی','زیست‌شناسی','زمین‌شناسی','آمار','علوم کامپیوتر','بیوشیمی','میکروبیولوژی','ژنتیک'],
   'اقتصاد': ['اقتصاد','مدیریت بازرگانی','حسابداری','مدیریت مالی','مدیریت صنعتی','اقتصاد کشاورزی','اقتصاد بین‌الملل','بانکداری','بیمه','مدیریت دولتی'],
 };
-const LETTERS = [...'الفبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی'];
+const LETTERS = ['الف', ...new Set([...'بپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی'])];
 
 const studentFields = [
   [['stid','شمارهٔ دانشجویی','text','۱۱ رقم','digits:11'],['id','کد ملی','text','۱۰ رقم','digits:10'],['fname','نام','text','نام فارسی','persian:10'],['lname','نام خانوادگی','text','نام خانوادگی فارسی','persian:10'],['father','نام پدر','text','نام پدر','persian:10'],['born_city','محل تولد','select',CITIES,'required'],['birth','تاریخ تولد شمسی','jalali','مثال: ۱۳۷۸/۰۵/۱۲','jalali'],['ids_number','سریال شناسنامه','text','۶ رقم','digits:6'],['ids_letter','حرف سریال شناسنامه','select',LETTERS,'required'],['ids_code','کد سریال شناسنامه','text','۲ رقم','digits:2'],['married','وضعیت تأهل','select',['مجرد','متاهل'],'required']],
@@ -21,7 +21,7 @@ const steps = ['مشخصات فردی','راه‌های ارتباطی','رشت�
 
 export function createForm(type, record = null) {
   const values = { ...(record || {}) };
-  return { type, record: values, step: 0, touched: new Set(), initial: JSON.stringify(values), dirty: false };
+  return { type, record: values, editing: Boolean(record), step: 0, touched: new Set(), initial: JSON.stringify(values), dirty: false };
 }
 
 export function fieldDefinitions(form) {

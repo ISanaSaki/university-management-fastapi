@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ApiError, listRecords, normalizeDigits, request, saveRecord } from './api.js';
+import { ApiError, listRecords, login, normalizeDigits, request, saveRecord } from './api.js';
 import { createForm, captureFormStep, maskJalaliInput, renderFormFields, renderWizardProgress, serializeForm, validateField } from './forms.js';
 import { buildLocation, readLocation } from './router.js';
 import { createStore, initialState } from './state.js';
@@ -11,6 +11,7 @@ import { renderRecordCard } from './views/records.js';
 
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const loginHtml = fs.readFileSync(new URL('./login.html', import.meta.url), 'utf8');
 
 test('digit normalization accepts Persian, Arabic, and Latin digits', () => {
   assert.equal(normalizeDigits('۱۲۳٤٥۶'), '123456');
@@ -64,6 +65,68 @@ test('record save chooses POST for new rows and PUT for existing rows', async ()
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('mutating API requests include the CSRF cookie in the required header', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+  let observed;
+  globalThis.document = { cookie: 'theme=warm; passline_csrf=csrf-token-123' };
+  globalThis.fetch = async (_url, options) => {
+    observed = options;
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    await request('/auth/logout', { method: 'POST' });
+    assert.equal(observed.credentials, 'same-origin');
+    assert.equal(observed.headers.get('X-CSRF-Token'), 'csrf-token-123');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
+test('expired access token refreshes once and retries the intended request', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+  const calls = [];
+  globalThis.document = { cookie: 'passline_csrf=old-token' };
+  globalThis.fetch = async (url, options) => {
+    calls.push({ path: new URL(url, 'http://localhost').pathname, csrf: options.headers.get('X-CSRF-Token') });
+    if (calls.at(-1).path === '/api/courses/') {
+      const attempts = calls.filter(call => call.path === '/api/courses/').length;
+      if (attempts === 1) return new Response(JSON.stringify({ detail: 'نشست منقضی شده است' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ cid: '12001' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    globalThis.document.cookie = 'passline_csrf=new-token';
+    return new Response(JSON.stringify({ user: { role: 'admin' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const result = await request('/courses/', { method: 'POST', body: JSON.stringify({ cid: '12001' }) });
+    assert.equal(result.data.cid, '12001');
+    assert.deepEqual(calls.map(call => call.path), ['/api/courses/', '/api/auth/refresh', '/api/courses/']);
+    assert.equal(calls[1].csrf, 'old-token');
+    assert.equal(calls[2].csrf, 'new-token');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
+test('login submits credentials as JSON and reports Persian access errors', async () => {
+  const originalFetch = globalThis.fetch;
+  let observed;
+  globalThis.fetch = async (url, options) => {
+    observed = { url: String(url), options };
+    return new Response(JSON.stringify({ detail: 'نام کاربری یا گذرواژه درست نیست' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    await assert.rejects(login('admin', 'incorrect'), error => error instanceof ApiError && error.status === 401 && /گذرواژه/.test(error.message));
+    assert.equal(observed.url, '/api/auth/login');
+    assert.deepEqual(JSON.parse(observed.options.body), { username: 'admin', password: 'incorrect' });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('URL keeps the current view, search, filters, sort, and page', () => {
   const value = { view: 'students', page: 2, search: 'سارا', department: 'علوم پایه', major: '', sortBy: 'lname', sortOrder: 'desc' };
   const hash = buildLocation(value);
@@ -87,6 +150,8 @@ test('store updates state without mutating its initial state', () => {
 
 test('student form is a three-step wizard with Persian progress text', () => {
   const form = createForm('student');
+  assert.equal(form.editing, false);
+  assert.equal(createForm('student', { stid: '40511415001' }).editing, true);
   assert.equal(renderWizardProgress(1).match(/class="wizard-step/g).length, 3);
   assert.match(renderWizardProgress(1), /راه‌های ارتباطی/);
   assert.match(renderFormFields(form), /field-stid/);
@@ -109,6 +174,7 @@ test('wizard keeps values from earlier steps and serializes Persian digits as AS
 test('form validation accepts ZWNJ and rejects invalid digit lengths', () => {
   assert.equal(validateField('fname', 'محمد‌رضا', 'student'), '');
   assert.equal(validateField('Cname', 'زیست‌شناسی', 'course'), '');
+  assert.equal(validateField('ids_letter', 'الف', 'student'), '');
   assert.match(validateField('id', '123', 'student'), /۱۰ رقم/);
   assert.equal(validateField('birth', '۱۳۷۸/۰۵/۱۲', 'student'), '');
 });
@@ -144,6 +210,13 @@ test('layout declares Persian RTL, mobile navigation, and the inline SVG symbol 
   assert.match(html, /class="bottom-nav"/);
   assert.match(html, /type="module" src="\/app\.js/);
   assert.doesNotMatch(html, /fonts\.googleapis\.com/);
+});
+
+test('login screen is Persian, keyboard-friendly, and keeps the intended view in its return URL', () => {
+  assert.match(loginHtml, /<html lang="fa" dir="rtl">/);
+  assert.match(loginHtml, /autocomplete="username"/);
+  assert.match(loginHtml, /autocomplete="current-password"/);
+  assert.match(fs.readFileSync(new URL('./login.js', import.meta.url), 'utf8'), /requestedNext/);
 });
 
 test('design tokens, mobile cards, focus states, and reduced motion are present', () => {

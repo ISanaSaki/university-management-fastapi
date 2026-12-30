@@ -32,6 +32,9 @@ env/
 .vscode/
 .idea/
 *.swp
+node_modules/
+playwright-report/
+test-results/
 
 # =========================
 # OS Files

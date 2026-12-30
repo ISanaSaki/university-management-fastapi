@@ -18,6 +18,6 @@ export function renderSchedule({ days = [], loading = false, error = null } = {}
       ? inlineState({ title: 'چیدمان ترم بارگذاری نشد', text: error, error: true, action: '<button class="button button-small button-quiet" data-action="retry-schedule">تلاش دوباره</button>' })
       : days.length
         ? `<div class="week-grid">${days.map(day => `<section class="week-day"><h3>${escapeHTML(day.label)}</h3>${day.items?.length ? day.items.map(item => `<article class="class-card"><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.time)}</span></article>`).join('') : '<p class="week-day-empty">کلاسی ثبت نشده</p>'}</section>`).join('')}</div>`
-        : emptyState({ title: 'هنوز کلاسی در برنامه نیست', text: 'با ثبت‌نام در درس‌های یک ترم، برنامهٔ هفتگی اینجا چیده می‌شود.', iconName: 'calendar', action: '<button class="button button-primary" data-action="choose-term">انتخاب ترم</button>' });
+        : emptyState({ title: 'هنوز کلاسی در برنامه نیست', text: 'بعد از تعریف ارائه‌های ترم و ثبت انتخاب‌واحد، برنامهٔ هفتگی اینجا نمایش داده می‌شود.', iconName: 'calendar' });
   return `<header class="view-title-row"><div><span class="eyebrow">برنامهٔ هفتگی</span><h1 id="scheduleTitle">چیدمان ترم</h1><p>کلاس‌هایت را کنار هم ببین و تداخل برنامه را زود پیدا کن.</p></div><span class="status-chip">${icon('calendar')} برنامهٔ شخصی</span></header><section class="card section-card schedule-card">${content}</section>`;
 }

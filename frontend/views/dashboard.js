@@ -6,7 +6,15 @@ const metricCards = [
   ['courses', 'درس‌ها', 'book', 'courses'],
 ];
 
-export function renderDashboard({ summary = null, loading = false, error = null } = {}) {
+export function renderDashboard({ summary = null, loading = false, error = null, user = null } = {}) {
+  if (user && user.role !== 'admin') {
+    const student = user?.role === 'student';
+    const name = escapeHTML(user?.username || 'همراه');
+    const actions = student
+      ? `<a class="button button-primary" href="#path" data-view="path">دیدن مسیر من ${icon('arrow')}</a><a class="button button-hero-quiet" href="#schedule" data-view="schedule">برنامهٔ هفتگی</a>`
+      : '<span class="status-chip">فضای استاد</span>';
+    return `<section class="hero" aria-labelledby="dashboardTitle"><div class="hero-copy"><span class="eyebrow">${icon('sun')} پاس‌لاین کنارته</span><h1 id="dashboardTitle">سلام ${name}، خوش اومدی</h1><p>${student ? 'مسیر درس‌ها و برنامهٔ هفتگی‌ات را از همین‌جا دنبال کن.' : 'برای دسترسی به درس‌های ارائه‌شده و ثبت نمره‌ها از حساب استاد استفاده کن.'}</p><div class="hero-actions">${actions}</div></div><div class="hero-illustration" aria-hidden="true"><span class="hero-line"></span><i class="hero-station one"></i><i class="hero-station two"></i><i class="hero-station three"></i><i class="hero-station four"></i><span class="hero-spark">${icon('sun')}</span></div></section>${student ? `<section class="surface-grid"><a class="card section-card" href="#path" data-view="path"><h2>مسیر من</h2><p>وضعیت درس‌ها و قدم بعدی را ببین.</p></a><a class="card section-card" href="#schedule" data-view="schedule"><h2>چیدمان ترم</h2><p>کلاس‌های ثبت‌شده را در برنامهٔ هفتگی ببین.</p></a></section>` : ''}`;
+  }
   const metrics = metricCards.map(([key, title, symbol, route], index) => `
     <article class="card metric-card" style="--card-order:${index}">
       <div class="metric-top"><span>${title}</span><span class="metric-icon">${icon(symbol)}</span></div>
