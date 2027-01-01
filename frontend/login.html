@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff9ea">
+  <title>ورود به پاس‌لاین</title>
+  <link rel="stylesheet" href="/styles.css?v=20261230-5">
+  <link rel="stylesheet" href="/login.css?v=20261230-5">
+  <script type="module" src="/login.js?v=20261230-5"></script>
+</head>
+<body class="login-body">
+  <main class="login-shell">
+    <a class="brand login-brand" href="/" aria-label="پاس‌لاین"><span class="brand-line" aria-hidden="true"><i></i><b></b><i></i></span><span class="brand-copy"><strong>پاس‌لاین</strong><small>همراه مسیر یادگیری</small></span></a>
+    <section class="login-card" aria-labelledby="loginTitle">
+      <span class="eyebrow">خوش برگشتی</span>
+      <h1 id="loginTitle">ورود به حساب</h1>
+      <p>برای دیدن فضای شخصی‌ات، نام کاربری و گذرواژه را وارد کن.</p>
+      <form id="loginForm" novalidate>
+        <label class="login-field" for="username">نام کاربری<input id="username" name="username" autocomplete="username" required maxlength="80"></label>
+        <label class="login-field" for="password">گذرواژه<input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+        <p class="login-error" id="loginError" role="alert" hidden></p>
+        <button class="button button-primary login-submit" id="loginButton" type="submit">ورود</button>
+      </form>
+    </section>
+    <p class="login-foot">پاس‌لاین <span>·</span> قدم‌به‌قدم، هم‌مسیر با یادگیری</p>
+  </main>
+</body>
+</html>

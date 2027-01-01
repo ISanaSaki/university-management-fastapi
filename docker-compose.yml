@@ -2,6 +2,17 @@ services:
   backend:
     build: .
     image: backend
+    environment:
+      DATABASE_PATH: /data/database.db
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-15}
+      REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+      LOGIN_RATE_LIMIT_COUNT: ${LOGIN_RATE_LIMIT_COUNT:-5}
+      LOGIN_RATE_LIMIT_SECONDS: ${LOGIN_RATE_LIMIT_SECONDS:-900}
+      MAX_UNITS_PER_TERM: ${MAX_UNITS_PER_TERM:-20}
+    volumes:
+      - passline-data:/data
     expose:
       - "8080" 
     networks:
@@ -23,6 +34,9 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro 
     restart: always
+
+volumes:
+  passline-data:
 
 networks:
   app-network:

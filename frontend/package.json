@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:server": "cd .. && python -m scripts.phase5_e2e_server"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
