@@ -72,12 +72,81 @@ def _active_enrollments(session: Session, student_id: str, term_id: int) -> list
     return list(session.exec(statement).all())
 
 
+def active_term_units(session: Session, student_id: str, term_id: int) -> int:
+    return sum(course.credit for _enrollment, _offering, course in _active_enrollments(session, student_id, term_id))
+
+
 def _overlap(first: OfferingTimeSlot, second: OfferingTimeSlot) -> bool:
     return (
         first.weekday == second.weekday
         and first.start_minute < second.end_minute
         and second.start_minute < first.end_minute
     )
+
+
+def registration_feedback(session: Session, student_id: str, offering: CourseOffering) -> dict:
+    course = session.get(Course, offering.course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="درس پیدا نشد")
+    existing = session.exec(
+        select(Enrollment)
+        .join(CourseOffering, Enrollment.offering_id == CourseOffering.id)
+        .where(
+            Enrollment.student_id == student_id,
+            CourseOffering.course_id == course.cid,
+            CourseOffering.term_id == offering.term_id,
+        )
+    ).first()
+    occupied = session.exec(
+        select(func.count()).select_from(Enrollment).where(
+            Enrollment.offering_id == offering.id,
+            Enrollment.status == "enrolled",
+        )
+    ).one()
+    prerequisites = set(
+        session.exec(
+            select(CoursePrerequisite.prerequisite_id).where(CoursePrerequisite.course_id == course.cid)
+        ).all()
+    )
+    passed = set(
+        session.exec(
+            select(CourseOffering.course_id)
+            .join(Enrollment, Enrollment.offering_id == CourseOffering.id)
+            .where(Enrollment.student_id == student_id, Enrollment.grade >= 10)
+        ).all()
+    )
+    missing = sorted(prerequisites - passed)
+    current = _active_enrollments(session, student_id, offering.term_id)
+    units = sum(row[2].credit for row in current)
+    new_slots = session.exec(select(OfferingTimeSlot).where(OfferingTimeSlot.offering_id == offering.id)).all()
+    conflict = False
+    for _enrollment, current_offering, _current_course in current:
+        current_slots = session.exec(
+            select(OfferingTimeSlot).where(OfferingTimeSlot.offering_id == current_offering.id)
+        ).all()
+        if any(_overlap(left, right) for left in new_slots for right in current_slots):
+            conflict = True
+            break
+
+    reasons = []
+    if existing is not None:
+        reasons.append("دانشجو قبلاً برای این درس در این ترم ثبت‌نام کرده است")
+    if occupied >= offering.capacity:
+        reasons.append("ظرفیت ارائهٔ درس تکمیل شده است")
+    if missing:
+        missing_names = session.exec(select(Course.Cname).where(Course.cid.in_(missing))).all()
+        reasons.append(f"پیش‌نیازهای درس گذرانده نشده‌اند: {', '.join(missing_names)}")
+    if units + course.credit > MAX_UNITS_PER_TERM:
+        reasons.append(f"سقف {MAX_UNITS_PER_TERM} واحد در ترم رعایت نمی‌شود")
+    if conflict:
+        reasons.append("زمان این درس با برنامهٔ دانشجو تداخل دارد")
+
+    return {
+        "already_enrolled": existing is not None,
+        "enrolled_count": occupied,
+        "current_units": units,
+        "reasons": reasons,
+    }
 
 
 def enroll_student(session: Session, payload: EnrollmentInput) -> Enrollment:
@@ -88,55 +157,8 @@ def enroll_student(session: Session, payload: EnrollmentInput) -> Enrollment:
     if offering is None:
         raise HTTPException(status_code=404, detail="ارائهٔ درس پیدا نشد")
 
-    course = session.get(Course, offering.course_id)
-    existing = session.exec(
-        select(Enrollment)
-        .join(CourseOffering, Enrollment.offering_id == CourseOffering.id)
-        .where(
-            Enrollment.student_id == student.stid,
-            CourseOffering.course_id == course.cid,
-            CourseOffering.term_id == offering.term_id,
-        )
-    ).first()
-    if existing is not None:
-        raise HTTPException(status_code=409, detail="دانشجو قبلاً برای این درس در این ترم ثبت‌نام کرده است")
-
-    occupied = session.exec(
-        select(func.count()).select_from(Enrollment).where(
-            Enrollment.offering_id == offering.id,
-            Enrollment.status == "enrolled",
-        )
-    ).one()
-    if occupied >= offering.capacity:
-        raise HTTPException(status_code=409, detail="ظرفیت ارائهٔ درس تکمیل شده است")
-
-    prerequisites = set(
-        session.exec(
-            select(CoursePrerequisite.prerequisite_id).where(CoursePrerequisite.course_id == course.cid)
-        ).all()
-    )
-    passed = set(
-        session.exec(
-            select(CourseOffering.course_id)
-            .join(Enrollment, Enrollment.offering_id == CourseOffering.id)
-            .where(Enrollment.student_id == student.stid, Enrollment.grade >= 10)
-        ).all()
-    )
-    missing = prerequisites - passed
-    if missing:
-        raise HTTPException(status_code=409, detail=f"پیش‌نیازهای درس گذرانده نشده‌اند: {', '.join(sorted(missing))}")
-
-    current = _active_enrollments(session, student.stid, offering.term_id)
-    units = sum(row[2].credit for row in current)
-    if units + course.credit > MAX_UNITS_PER_TERM:
-        raise HTTPException(status_code=409, detail=f"سقف {MAX_UNITS_PER_TERM} واحد در ترم رعایت نمی‌شود")
-
-    new_slots = session.exec(select(OfferingTimeSlot).where(OfferingTimeSlot.offering_id == offering.id)).all()
-    for _enrollment, current_offering, _current_course in current:
-        current_slots = session.exec(
-            select(OfferingTimeSlot).where(OfferingTimeSlot.offering_id == current_offering.id)
-        ).all()
-        if any(_overlap(left, right) for left in new_slots for right in current_slots):
-            raise HTTPException(status_code=409, detail="زمان این درس با برنامهٔ دانشجو تداخل دارد")
+    feedback = registration_feedback(session, student.stid, offering)
+    if feedback["reasons"]:
+        raise HTTPException(status_code=409, detail=feedback["reasons"][0])
 
     return save_new(session, Enrollment(student_id=student.stid, offering_id=offering.id))

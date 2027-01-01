@@ -25,9 +25,13 @@ from app.schemas import (
     GradeInput,
     OfferingInput,
     OfferingOutput,
+    RegistrationOptions,
     TermInput,
 )
-from app.services.academic import create_offering, create_term, enroll_student
+from app.services.academic import (
+    MAX_UNITS_PER_TERM, active_term_units, create_offering, create_term,
+    enroll_student, registration_feedback,
+)
 from app.services.persistence import save_changes
 
 router = APIRouter(tags=["academic"])
@@ -194,6 +198,47 @@ def student_enrollments(stid: str, user=Depends(get_current_user), session: Sess
     if session.get(Student, stid) is None:
         raise HTTPException(status_code=404, detail="دانشجو پیدا نشد")
     return session.exec(select(Enrollment).where(Enrollment.student_id == stid).order_by(Enrollment.id)).all()
+
+
+@router.get("/students/{stid}/registration-options", response_model=RegistrationOptions)
+def student_registration_options(stid: str, user=Depends(get_current_user), session: Session = Depends(get_session)):
+    student_access(stid, user)
+    if session.get(Student, stid) is None:
+        raise HTTPException(status_code=404, detail="دانشجو پیدا نشد")
+    term = session.exec(select(Term).where(Term.is_active.is_(True)).order_by(Term.id.desc())).first()
+    if term is None:
+        return {"current_units": 0, "max_units": MAX_UNITS_PER_TERM, "offerings": []}
+
+    rows = session.exec(
+        select(CourseOffering, Course)
+        .join(Course, CourseOffering.course_id == Course.cid)
+        .where(CourseOffering.term_id == term.id)
+        .order_by(Course.Cname, CourseOffering.id)
+    ).all()
+    options = []
+    for offering, course in rows:
+        feedback = registration_feedback(session, stid, offering)
+        output = offering_output(session, offering)
+        options.append({
+            "offering_id": offering.id,
+            "course_id": course.cid,
+            "course_name": course.Cname,
+            "credit": course.credit,
+            "capacity": offering.capacity,
+            "enrolled_count": feedback["enrolled_count"],
+            "time_slots": output["time_slots"],
+            "already_enrolled": feedback["already_enrolled"],
+            "eligible": not feedback["reasons"],
+            "reasons": feedback["reasons"],
+        })
+    return {
+        "term_id": term.id,
+        "term_name": term.name,
+        "academic_year": term.academic_year,
+        "current_units": active_term_units(session, stid, term.id),
+        "max_units": MAX_UNITS_PER_TERM,
+        "offerings": options,
+    }
 
 
 @router.put("/enrollments/{enrollment_id}/grade", response_model=EnrollmentOutput)

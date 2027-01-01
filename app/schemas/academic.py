@@ -63,6 +63,28 @@ class EnrollmentOutput(BaseModel):
     grade: Optional[int] = None
 
 
+class RegistrationOffering(BaseModel):
+    offering_id: int
+    course_id: str
+    course_name: str
+    credit: int
+    capacity: int
+    enrolled_count: int
+    time_slots: list[TimeSlotInput]
+    already_enrolled: bool
+    eligible: bool
+    reasons: list[str]
+
+
+class RegistrationOptions(BaseModel):
+    term_id: Optional[int] = None
+    term_name: Optional[str] = None
+    academic_year: Optional[str] = None
+    current_units: int
+    max_units: int
+    offerings: list[RegistrationOffering]
+
+
 class GradeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     grade: Optional[int] = Field(default=None, ge=0, le=20)

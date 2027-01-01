@@ -165,6 +165,11 @@ test('student and professor navigation follows role, and enrollment and grading 
   });
   expect(offeringResponse.ok()).toBeTruthy();
   const offering = await offeringResponse.json();
+  const dependentOfferingResponse = await api(page, 'POST', '/offerings/', {
+    course_id: dependentCourseId, professor_id: professorId, term_id: term.id, capacity: 20,
+    time_slots: [{ weekday: 0, start_minute: 570, end_minute: 630 }],
+  });
+  expect(dependentOfferingResponse.ok()).toBeTruthy();
 
   const studentUser = await api(page, 'POST', '/auth/users', {
     username: `student-${suffix}`, password: 'student-test-password-123', role: 'student', student_id: studentId,
@@ -187,20 +192,35 @@ test('student and professor navigation follows role, and enrollment and grading 
   await page.locator('#detailDialog').getByRole('button', { name: 'بستن' }).click();
   await expect(page.locator(`[data-course-id="${dependentCourseId}"] .prerequisite-list`).getByRole('button', { name: updatedCourseName })).toBeVisible();
 
+  await page.goto('/#schedule');
+  const firstOfferingCard = page.locator(`.offering-card[data-offering-id="${offering.id}"]`);
+  await expect(firstOfferingCard).toContainText('آمادهٔ انتخاب');
+  await firstOfferingCard.getByRole('button', { name: 'افزودن به برنامه' }).click();
+  await expect(page.locator('#scheduleView')).toContainText(updatedCourseName);
+  const blockedOfferingCard = page.locator('.offering-card').filter({ hasText: 'آمار پیشرفته' });
+  await expect(blockedOfferingCard).toContainText('پیش‌نیاز');
+  await expect(blockedOfferingCard).toContainText('تداخل');
+
   await signOut(page);
   await signIn(page, adminUsername, adminPassword);
-  const enrollmentResponse = await api(page, 'POST', '/enrollments/', { student_id: studentId, offering_id: offering.id });
-  expect(enrollmentResponse.ok()).toBeTruthy();
-  const enrollment = await enrollmentResponse.json();
+  const enrollmentsResponse = await api(page, 'GET', `/students/${studentId}/enrollments/`);
+  const enrollments = await enrollmentsResponse.json();
+  const enrollment = enrollments.find(row => row.offering_id === offering.id);
+  expect(enrollment).toBeTruthy();
   const gradeResponse = await api(page, 'PUT', `/enrollments/${enrollment.id}/grade`, { grade: 16 });
   expect(gradeResponse.ok()).toBeTruthy();
   expect((await gradeResponse.json()).status).toBe('completed');
 
   await signOut(page);
   await signIn(page, `student-${suffix}`, 'student-test-password-123');
+  await page.goto('/#schedule');
+  const unlockedOfferingCard = page.locator('.offering-card').filter({ hasText: 'آمار پیشرفته' });
+  await expect(unlockedOfferingCard).toContainText('آمادهٔ انتخاب');
+  await unlockedOfferingCard.getByRole('button', { name: 'افزودن به برنامه' }).click();
+  await expect(page.locator('#scheduleView')).toContainText('آمار پیشرفته');
   await page.goto('/#path');
-  await expect(page.locator(`[data-course-id="${dependentCourseId}"]`)).toContainText('آمادهٔ انتخاب');
-  await expect(page.locator('.prerequisite-link')).toHaveCount(1);
+  await expect(page.locator(`#pathView [data-course-id="${dependentCourseId}"]`)).toContainText('در حال گذراندن');
+  await expect(page.locator(`#pathView [data-course-id="${dependentCourseId}"] .prerequisite-list button`)).toHaveCount(1);
 
   await signOut(page);
   await signIn(page, `professor-${suffix}`, 'professor-test-password-123');

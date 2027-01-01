@@ -157,6 +157,18 @@ export async function getStudentSchedule(studentId, options = {}) {
   return (await request(`/students/${encodeURIComponent(studentId)}/enrollments/`, options)).data;
 }
 
+export async function getRegistrationOptions(studentId, options = {}) {
+  return (await request(`/students/${encodeURIComponent(studentId)}/registration-options`, options)).data;
+}
+
+export async function enrollInOffering(studentId, offeringId, options = {}) {
+  return (await request('/enrollments/', {
+    ...options,
+    method: 'POST',
+    body: JSON.stringify({ student_id: studentId, offering_id: offeringId }),
+  })).data;
+}
+
 export async function getCurrentUser(options = {}) {
   return (await request('/auth/me', options)).data;
 }

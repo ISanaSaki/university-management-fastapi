@@ -1,6 +1,6 @@
 import {
-  deleteRecord, getCourseMap, getCurrentUser, getDashboardSummary, getOfferings,
-  getStudentSchedule, listRecords, logout, readRecord, saveRecord,
+  deleteRecord, enrollInOffering, getCourseMap, getCurrentUser, getDashboardSummary,
+  getRegistrationOptions, getStudentSchedule, listRecords, logout, readRecord, saveRecord,
 } from './api.js';
 import { displayName, icon, toast } from './components.js';
 import {
@@ -58,7 +58,7 @@ function renderCurrent() {
     root.innerHTML = renderPath({ items: state.path, loading: state.loading, error: state.error });
     drawPrerequisiteLinks(root);
   }
-  else if (state.view === 'schedule') root.innerHTML = renderSchedule({ days: state.schedule, loading: state.loading, error: state.error });
+  else if (state.view === 'schedule') root.innerHTML = renderSchedule({ days: state.schedule, registration: state.registration, loading: state.loading, error: state.error });
   else root.innerHTML = renderRecords({ type: state.view, state });
 }
 
@@ -133,7 +133,8 @@ async function loadPath() {
 }
 
 const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
-const minuteLabel = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+const clockDigit = new Intl.NumberFormat('fa-IR', { minimumIntegerDigits: 2, useGrouping: false });
+const minuteLabel = value => `${clockDigit.format(Math.floor(value / 60))}:${clockDigit.format(value % 60)}`;
 
 async function loadSchedule() {
   store.set({ loading: true, error: null });
@@ -143,28 +144,42 @@ async function loadSchedule() {
     if (user.role !== 'student' || !user.student_id) {
       store.set({ schedule: [], loading: false, error: 'برنامهٔ شخصی به حساب دانشجویی پیوند نخورده است.' });
     } else {
-      const [enrollments, offerings, courses] = await Promise.all([
-        getStudentSchedule(user.student_id), getOfferings(), getCourseMap(user.student_id),
+      const [enrollments, registration] = await Promise.all([
+        getStudentSchedule(user.student_id), getRegistrationOptions(user.student_id),
       ]);
-      const courseNames = new Map(courses.map(course => [course.cid, course.Cname]));
-      const offeringById = new Map(offerings.map(offering => [offering.id, offering]));
+      const enrolledIds = new Set(enrollments.filter(row => row.status === 'enrolled').map(row => row.offering_id));
       const days = WEEKDAYS.map((label, weekday) => ({
         label,
-        items: enrollments.filter(row => row.status === 'enrolled')
-          .flatMap(row => (offeringById.get(row.offering_id)?.time_slots || [])
+        items: registration.offerings.filter(offering => enrolledIds.has(offering.offering_id))
+          .flatMap(offering => (offering.time_slots || [])
             .filter(slot => slot.weekday === weekday)
             .map(slot => ({
-              title: courseNames.get(offeringById.get(row.offering_id).course_id) || 'درس',
+              title: offering.course_name,
               time: `${minuteLabel(slot.start_minute)} تا ${minuteLabel(slot.end_minute)}`,
             })))
           .sort((a, b) => a.time.localeCompare(b.time, 'en')),
       }));
-      store.set({ schedule: days, loading: false, error: null });
+      store.set({ schedule: days, registration, loading: false, error: null });
     }
   } catch (error) {
     store.set(error.status === 404 ? { schedule: [], loading: false, error: null } : { loading: false, error: error.message });
   }
   if (store.get().view === 'schedule') renderCurrent();
+}
+
+async function enrollOffering(offeringId, button) {
+  if (button.disabled) return;
+  const user = store.get().user;
+  button.disabled = true;
+  button.textContent = 'در حال ثبت…';
+  try {
+    await enrollInOffering(user.student_id, Number(offeringId));
+    toast('درس به برنامهٔ ترمت اضافه شد.');
+    await loadSchedule();
+  } catch (error) {
+    toast(error.message, 'error');
+    await loadSchedule();
+  }
 }
 
 async function loadDashboard() {
@@ -425,6 +440,7 @@ function bindEvents() {
     else if (name === 'retry-dashboard') loadDashboard();
     else if (name === 'retry-path') loadPath();
     else if (name === 'retry-schedule') loadSchedule();
+    else if (name === 'enroll-offering') enrollOffering(id, action);
     else if (name === 'toggle-sort') {
       store.set({ sortOrder: store.get().sortOrder === 'asc' ? 'desc' : 'asc', page: 0 });
       persistRoute();

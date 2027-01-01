@@ -134,6 +134,45 @@ def test_offer_capacity_and_time_conflict_are_enforced(client):
     assert full.status_code == 409
 
 
+def test_registration_options_report_capacity_prerequisite_conflict_and_unit_limit(client, monkeypatch):
+    import app.services.academic as academic_service
+    import app.routers.academic as academic_router
+
+    monkeypatch.setattr(academic_service, "MAX_UNITS_PER_TERM", 5)
+    monkeypatch.setattr(academic_router, "MAX_UNITS_PER_TERM", 5)
+    term_id, first_offering, second_offering = setup_academic(client, capacity=1)
+    assert client.post("/courses/12002/prerequisites/", json={"prerequisite_id": "12001"}).status_code == 201
+    client.put(f"/offerings/{second_offering}", json={
+        "course_id": "12002", "professor_id": "123456", "term_id": term_id,
+        "capacity": 1, "time_slots": [{"weekday": 0, "start_minute": 570, "end_minute": 630}],
+    })
+
+    before = client.get("/students/40511415001/registration-options").json()
+    assert before["term_id"] == term_id
+    assert before["current_units"] == 0
+    assert before["max_units"] == 5
+    options = {row["offering_id"]: row for row in before["offerings"]}
+    assert options[second_offering]["eligible"] is False
+    assert any("پیش‌نیاز" in reason for reason in options[second_offering]["reasons"])
+
+    enrolled = client.post("/enrollments/", json={"student_id": "40511415001", "offering_id": first_offering})
+    assert enrolled.status_code == 200
+    during = client.get("/students/40511415001/registration-options").json()
+    assert during["current_units"] == 3
+    options = {row["offering_id"]: row for row in during["offerings"]}
+    assert options[first_offering]["already_enrolled"] is True
+    assert options[first_offering]["enrolled_count"] == 1
+    assert any("ظرفیت" in reason for reason in options[first_offering]["reasons"])
+    assert any("سقف" in reason for reason in options[second_offering]["reasons"])
+    assert any("تداخل" in reason for reason in options[second_offering]["reasons"])
+
+    assert client.put(f"/enrollments/{enrolled.json()['id']}/grade", json={"grade": 16}).status_code == 200
+    after = client.get("/students/40511415001/registration-options").json()
+    options = {row["offering_id"]: row for row in after["offerings"]}
+    assert after["current_units"] == 0
+    assert options[second_offering]["eligible"] is True
+
+
 def test_alembic_migrates_existing_legacy_csv_without_losing_tokens(monkeypatch):
     path = Path.cwd() / ".phase2_migration_test.db"
     if path.exists():

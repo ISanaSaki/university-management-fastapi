@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ApiError, listRecords, login, normalizeDigits, request, saveRecord } from './api.js';
+import { ApiError, enrollInOffering, getRegistrationOptions, listRecords, login, normalizeDigits, request, saveRecord } from './api.js';
 import { createForm, captureFormStep, maskJalaliInput, renderFormFields, renderWizardProgress, serializeForm, validateField } from './forms.js';
 import { buildLocation, readLocation } from './router.js';
 import { createStore, initialState } from './state.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderPath } from './views/path.js';
+import { renderPath, renderSchedule } from './views/path.js';
 import { renderRecordCard } from './views/records.js';
 
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -127,6 +127,24 @@ test('login submits credentials as JSON and reports Persian access errors', asyn
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('registration API loads server feedback and posts the student choice', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), method: options.method, body: options.body ? JSON.parse(options.body) : null });
+    return new Response(JSON.stringify({ term_id: 4, current_units: 3, max_units: 20, offerings: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const options = await getRegistrationOptions('40511415001');
+    assert.equal(options.current_units, 3);
+    await enrollInOffering('40511415001', 8);
+    assert.equal(calls[0].url, '/api/students/40511415001/registration-options');
+    assert.equal(calls[1].url, '/api/enrollments/');
+    assert.equal(calls[1].method, 'POST');
+    assert.deepEqual(calls[1].body, { student_id: '40511415001', offering_id: 8 });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('URL keeps the current view, search, filters, sort, and page', () => {
   const value = { view: 'students', page: 2, search: 'سارا', department: 'علوم پایه', major: '', sortBy: 'lname', sortOrder: 'desc' };
   const hash = buildLocation(value);
@@ -206,6 +224,24 @@ test('learning path marks locked stations and names their prerequisite links', (
   assert.match(path, /class="prerequisite-list"/);
   assert.match(path, /data-id="12001">ریاضی پایه/);
   assert.match(path, /قفل‌شده با پیش‌نیاز/);
+});
+
+test('timetable offers server-approved choices with capacity, unit count, and reasons', () => {
+  const schedule = renderSchedule({
+    days: [{ label: 'شنبه', items: [] }],
+    registration: {
+      term_id: 4, term_name: 'نیمسال اول', academic_year: '۱۴۰۵', current_units: 3, max_units: 20,
+      offerings: [{
+        offering_id: 8, course_id: '12002', course_name: 'آمار', credit: 3, capacity: 20,
+        enrolled_count: 18, time_slots: [{ weekday: 0, start_minute: 540, end_minute: 600 }],
+        already_enrolled: false, eligible: false, reasons: ['زمان این درس با برنامهٔ دانشجو تداخل دارد'],
+      }],
+    },
+  });
+  assert.match(schedule, /۳ از ۲۰ واحد/);
+  assert.match(schedule, /ظرفیت باقی‌مانده/);
+  assert.match(schedule, /زمان این درس با برنامهٔ دانشجو تداخل دارد/);
+  assert.match(schedule, /data-action="enroll-offering" data-id="8" disabled/);
 });
 
 test('record cards escape data and use accessible action labels', () => {

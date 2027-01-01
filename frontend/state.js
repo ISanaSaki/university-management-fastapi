@@ -16,6 +16,7 @@ export const initialState = Object.freeze({
   summary: null,
   path: null,
   schedule: null,
+  registration: null,
 });
 
 export function createStore(seed = {}) {

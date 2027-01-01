@@ -12,6 +12,7 @@ A Persian, right-to-left web interface for managing students, professors, and co
 
 - Dashboard summary of students, professors, and courses
 - Student learning path with passed, active, available, and locked course stations plus prerequisite links
+- Student timetable builder with live checks for capacity, prerequisites, schedule conflicts, and the term unit limit
 - Create, view, update, and delete student, professor, and course records
 - Input validation for common Iranian data formats
 - Interactive FastAPI endpoints backed by SQLite
@@ -76,7 +77,7 @@ docker compose logs -f
 | Professors | `/professors/` | List, retrieve by ID, create, update, and delete |
 | Courses | `/courses/` | List, retrieve by ID, create, update, and delete |
 
-List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, and dashboard summaries. Course-map items include prerequisite course IDs for rendering the learning path.
+List routes support pagination through the `offset` and `limit` query parameters and return `X-Total-Count`. Optional server-side search, filtering, and sorting are available on the original list routes. New routes cover terms, offerings, enrollments, grades, GPA, prerequisites, course maps, registration options, and dashboard summaries. Course-map items include prerequisite course IDs for rendering the learning path. Registration options include current units, the active term's offerings, remaining seats, and Persian reasons when a student cannot enroll.
 
 ## Accounts and roles
 
@@ -96,7 +97,7 @@ For browser end-to-end tests, run `npm run test:e2e:server` from `frontend` in o
 | Admin courses | `GET /courses/`, `GET /courses/{cid}`, `POST /courses/`, `PUT /courses/{cid}`, `DELETE /courses/{cid}` |
 | Student overview | `GET /auth/me` |
 | Student learning path | `GET /auth/me`, `GET /students/{stid}/course-map` |
-| Student timetable | `GET /auth/me`, `GET /students/{stid}/enrollments/`, `GET /offerings/`, `GET /students/{stid}/course-map` |
+| Student timetable and registration builder | `GET /auth/me`, `GET /students/{stid}/enrollments/`, `GET /students/{stid}/registration-options`, `POST /enrollments/` |
 
 ## Project Structure
 
